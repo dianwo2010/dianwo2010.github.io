@@ -341,6 +341,110 @@
     return '<' + tag + ' class="' + cls + '" style="' + st + '">' + inner + '</' + tag + '>';
   }
 
+  /* 公众号编辑器粘贴外部 HTML 时会清掉 flex 相关样式，横排元素会掉位、
+     重叠或跑到文字中间。生成正文后统一把 flex 横排改写成 table 单行列
+     —— 表格是微信正文原生支持的布局，复制过去不会散架。 */
+  function cleanFlexStr(s) {
+    return String(s || '')
+      .replace(/display\s*:\s*flex\s*;?/gi, '')
+      .replace(/align-items\s*:[^;]*;?/gi, '')
+      .replace(/justify-content\s*:[^;]*;?/gi, '')
+      .replace(/flex-shrink\s*:[^;]*;?/gi, '')
+      .replace(/flex\s*:\s*1\s*;?/gi, '')
+      .replace(/gap\s*:[^;]*;?/gi, '')
+      .replace(/\s{2,}/g, ' ').trim();
+  }
+
+  function cleanFlexCss(s) {
+    return String(s || '')
+      .replace(/display\s*:\s*flex\s*;?/gi, '')
+      .replace(/align-items\s*:[^;}]*;?/gi, '')
+      .replace(/justify-content\s*:[^;}]*;?/gi, '')
+      .replace(/flex-shrink\s*:[^;}]*;?/gi, '')
+      .replace(/flex\s*:\s*1\s*;?/gi, '')
+      .replace(/gap\s*:[^;}]*;?/gi, '');
+  }
+
+  function wechatCompatible(html) {
+    if (typeof DOMParser === 'undefined') return html;
+    var doc, root;
+    try {
+      doc = new DOMParser().parseFromString('<div id="lpwx">' + html + '</div>', 'text/html');
+      root = doc.getElementById('lpwx');
+    } catch (e) { return html; }
+    if (!root) return html;
+
+    var boxes = Array.prototype.slice.call(root.querySelectorAll('[style]'))
+      .filter(function (e) { return /display\s*:\s*flex/i.test(e.getAttribute('style') || ''); });
+    // 逆序：先转内层 flex，再转外层，避免父容器先被替换后子节点失效。
+    for (var k = boxes.length - 1; k >= 0; k--) {
+      var box = boxes[k];
+      if (!box.parentNode) continue;
+      var st = box.getAttribute('style') || '';
+      var children = Array.prototype.slice.call(box.children);
+      if (!children.length) { box.setAttribute('style', cleanFlexStr(st)); continue; }
+      var gapM = /gap\s*:\s*([\d.]+)px/i.exec(st);
+      var gap = gapM ? parseFloat(gapM[1]) : 0;
+      var alignM = /align-items\s*:\s*([^;]+)/i.exec(st);
+      var av = alignM ? alignM[1].trim() : 'center';
+      var valign = av === 'baseline' ? 'baseline' : (av === 'flex-end' ? 'bottom' : 'middle');
+      var justify = /justify-content\s*:\s*space-between/i.test(st);
+
+      var tbl = doc.createElement('table');
+      tbl.setAttribute('cellpadding', '0');
+      tbl.setAttribute('cellspacing', '0');
+      tbl.setAttribute('class', box.getAttribute('class') || '');
+      var base = cleanFlexStr(st);
+      // 主程序对 <table> 有通用规则（width:100% + margin:1.4em 8px），
+      // 「100% 宽 + 左右 margin / padding」会撑出容器、冒出横向滚动条。
+      // 统一把左右 margin 归零，只保留上下间距，并让 padding 计入宽度。
+      var mM = /(?:^|;)\s*margin\s*:\s*([^;]+)/i.exec(base);
+      var marginDecl = ' margin: 0;';
+      if (mM) {
+        var mp = mM[1].trim().split(/\s+/);
+        var mt = mp[0], mb = mp.length >= 3 ? mp[2] : mp[0];
+        marginDecl = ' margin: ' + mt + ' 0 ' + mb + ' 0;';
+      }
+      base = base.replace(/\s*margin(?:-(?:left|right|top|bottom))?\s*:\s*[^;]+;?/gi, ' ');
+      tbl.setAttribute('style', (base ? base + '; ' : '') +
+        'border-collapse: collapse; border: 0; box-sizing: border-box;' + marginDecl);
+      var tbody = doc.createElement('tbody'), tr = doc.createElement('tr');
+      children.forEach(function (ch, ci) {
+        var cs = ch.getAttribute('style') || '';
+        var cleaned = cleanFlexStr(cs);
+        var grow = /flex\s*:\s*1/i.test(cs);
+        // 等分色块 / 连接线原来靠 flex:1 撑宽并带 margin-right，
+        // 改成表格列后必须去掉横向 margin，否则内容撑出容器出现滚动条。
+        if (grow) cleaned = cleaned.replace(/margin(?:-(?:left|right|top|bottom))?\s*:\s*[^;]*;?/gi, '');
+        var chStyle = cleaned + (grow ? ' width: 100%;' : '') +
+          ' display: inline-block; vertical-align: ' + valign + ';';
+        ch.setAttribute('style', chStyle);
+        // 主程序会给所有 <table>/<td> 内联通用表格样式（padding + 灰色边框），
+        // 不覆盖的话目录项、进度条会变成一格一格的方框。
+        var tdStyle = 'padding: 0; border: 0; color: inherit; font-size: inherit; ' +
+          'text-align: inherit; vertical-align: ' + valign + ';';
+        if (grow || children.length === 1) tdStyle += ' width: 100%;';
+        if (justify && ci === children.length - 1) tdStyle += ' width: 100%; text-align: right;';
+        if (gap && ci < children.length - 1) tdStyle += ' padding-right: ' + Math.round(gap / 2) + 'px;';
+        if (gap && ci > 0) tdStyle += ' padding-left: ' + Math.round(gap / 2) + 'px;';
+        var td = doc.createElement('td');
+        td.setAttribute('style', tdStyle);
+        td.appendChild(ch);
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr); tbl.appendChild(tbody);
+      box.parentNode.replaceChild(tbl, box);
+    }
+    // 兜底：任何残留的 flex 声明都从 inline style 里抹掉。
+    Array.prototype.slice.call(root.querySelectorAll('[style]')).forEach(function (e) {
+      var s = e.getAttribute('style') || '';
+      if (/display\s*:\s*flex|flex\s*:\s*1|flex-shrink|align-items|justify-content|gap\s*:/i.test(s)) {
+        e.setAttribute('style', cleanFlexStr(s));
+      }
+    });
+    return root.innerHTML;
+  }
+
   function metaHTML(text, S) {
     return el(S, '.lp-meta', 'section', 'lp-meta', esc(text));
   }
@@ -358,13 +462,16 @@
     if (style === 'plain') return el(S, '.lp-abs-plain', 'section', 'lp-abs-plain', body);
 
     if (style === 'dash') {
+      // 公众号编辑器会清掉 flex，原来「||| + 空虚线 span」的横排会错位。
+      // 改为纯块级：上下虚线由容器 border 提供，||| 各自单独成行，绝不依赖 flex。
       var d = c.deco ? '|||' : '';
-      var top = el(S, '.lp-abs-line', 'section', 'lp-abs-line',
-        el(S, '.lp-abs-deco', 'span', 'lp-abs-deco', d) +
-        el(S, '.lp-abs-rule', 'span', 'lp-abs-rule', ''));
-      var bottom = el(S, '.lp-abs-line', 'section', 'lp-abs-line is-bottom',
-        el(S, '.lp-abs-rule', 'span', 'lp-abs-rule', '') +
-        el(S, '.lp-abs-deco', 'span', 'lp-abs-deco', d), 'margin: 12px 0 0;');
+      var pp = palette();
+      var deco = 'margin: 0; padding: 0; color: ' + pp.accent + '; font-family: ' + pp.font +
+        '; font-size: 12px; font-weight: 700; line-height: 1; letter-spacing: 2px;';
+      var top = d ? '<section class="lp-abs-deco-line" style="' + deco +
+        ' text-align: left; margin: 0 0 10px;">' + d + '</section>' : '';
+      var bottom = d ? '<section class="lp-abs-deco-line" style="' + deco +
+        ' text-align: right; margin: 10px 0 0;">' + d + '</section>' : '';
       return el(S, '.lp-abs-dash', 'section', 'lp-abs-dash', top + body + bottom);
     }
 
@@ -582,7 +689,7 @@
       return out;
     });
 
-    return html;
+    return wechatCompatible(html);
   }
 
   /** 文末提示框：类型决定图标与提示色，放在作者栏上方 */
@@ -600,15 +707,21 @@
     };
     var t = types[c.noticeType] || types.declaration;
     var font = "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif";
+    // 图标 + 文字改写成 table 两列：原来用 inline-block + calc(100% - 34px)，
+    // 公众号会清掉 calc，导致文字换行错位。表格列宽由浏览器自动分配，最稳。
     return '<section class="lp-notice-box" data-lp-notice="' + esc(c.noticeType) + '" style="margin: 0 8px 18px; padding: 12px 14px; ' +
       'background: ' + t.bg + '; border-left: 3px solid ' + t.color + '; border-radius: 3px; ' +
-      'font-size: 0; line-height: 1; box-sizing: border-box;">' +
-      '<span style="display: inline-block; width: 22px; height: 22px; margin-right: 9px; border-radius: 50%; ' +
+      'box-sizing: border-box;">' +
+      '<table cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse; border: 0; box-sizing: border-box; margin: 0;"><tbody><tr>' +
+      '<td style="width: 31px; vertical-align: top; padding: 0; border: 0; color: inherit; font-size: inherit; text-align: inherit;">' +
+      '<span style="display: inline-block; width: 22px; height: 22px; border-radius: 50%; ' +
       'background: ' + t.color + '; color: #fff; font-family: Georgia, serif; font-size: 14px; font-weight: 700; ' +
-      'line-height: 22px; text-align: center; vertical-align: top;">' + t.icon + '</span>' +
-      '<span style="display: inline-block; width: calc(100% - 34px); color: ' + t.color + '; font-family: ' + font + '; ' +
-      'font-size: 13px; font-weight: 500; line-height: 1.75; text-align: left; vertical-align: top; ' +
-      'white-space: pre-wrap; word-break: break-word;">' + esc(text) + '</span></section>';
+      'line-height: 22px; text-align: center;">' + t.icon + '</span></td>' +
+      '<td style="vertical-align: top; padding: 0; border: 0; color: inherit; font-size: inherit; text-align: inherit;">' +
+      '<span style="display: block; color: ' + t.color + '; font-family: ' + font + '; ' +
+      'font-size: 13px; font-weight: 500; line-height: 1.75; text-align: left; ' +
+      'white-space: pre-wrap; word-break: break-word;">' + esc(text) + '</span></td>' +
+      '</tr></tbody></table></section>';
   }
 
   /** 随机 Emoji 头像：首次随机挑一枚并记住，之后沿用；force=true 重新随机 */
@@ -660,19 +773,21 @@
         'line-height: 70px !important; text-align: center;">' +
         pickEmoji(false) + '</section>';
     }
-    var label = '<span style="' + box + ' margin-left: 16px; width: calc(100% - 88px); ' +
-      'text-align: left; color: ' + accent + '; font-family: ' + font +
-      '; font-size: 14px; font-weight: 400; line-height: 1.8; letter-spacing: 0.02em;">' +
+    var label = '<span style="display: block; color: ' + accent + '; font-family: ' + font +
+      '; font-size: 14px; font-weight: 400; line-height: 1.8; letter-spacing: 0.02em; text-align: left;">' +
       lines.map(function (line) {
         return '<span style="display: block;">' + (line.trim() ? esc(line) : '&nbsp;') + '</span>';
       }).join('') + '</span>';
     var nc = config();
     var hasNotice = nc.notice && String(nc.noticeText || '').trim();
+    // 头像 + 文字同样改写成 table 两列，避免 inline-block + calc 在公众号里失效。
     return noticeBar() + '<section class="lp-author-bar" style="margin: ' + (hasNotice ? '0' : '2.4em') + ' 8px 0.8em; ' +
       'padding: 18px 0; border-top: 1px solid ' + p.border + '; ' +
-      'border-bottom: 1px solid ' + p.border + '; ' +
-      'text-align: left; font-size: 0; line-height: 1; box-sizing: border-box;">' +
-      avatar + label + '</section>';
+      'border-bottom: 1px solid ' + p.border + '; box-sizing: border-box;">' +
+      '<table cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse; border: 0; box-sizing: border-box; margin: 0;"><tbody><tr>' +
+      '<td style="width: 72px; vertical-align: middle; padding: 0; border: 0; color: inherit; font-size: inherit; text-align: inherit;">' + avatar + '</td>' +
+      '<td style="vertical-align: middle; padding: 0 0 0 16px; border: 0; color: inherit; font-size: inherit; text-align: left;">' + label + '</td>' +
+      '</tr></tbody></table></section>';
   }
 
   /** 供 article-templates.js 的 css() 追加，进入复制 HTML */
@@ -684,7 +799,8 @@
     out.push('.wechat-markdown-root .lp-abs-line.is-bottom { margin: 12px 0 0; }');
     out.push('.wechat-markdown-root .lp-toc-item:last-child { border-bottom: 0; padding-bottom: 0; }');
     out.push('.wechat-markdown-root .lp-author-bar { font-size: 0; }');
-    return out.join('\n');
+    // 复制前清除样式表里的 flex 声明，避免 juice 内联时把它们重新写回元素。
+    return cleanFlexCss(out.join('\n'));
   }
 
   function comboText() {
