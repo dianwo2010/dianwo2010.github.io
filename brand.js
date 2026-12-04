@@ -120,46 +120,68 @@
     scheduleStats();
   }
 
-  function computeStats(md) {
-    // 字数：去掉 Markdown 语法标记与模块占位符后统计正文可见文字。
-    // 中文按字、英文单词 / 数字串按 1 计（常见中文写作工具口径），标点不计。
-    var plain = md
-      .replace(/\[LP_[A-Z_]+:[^\]]*\]/g, '')
-      .replace(/\[TOC\]/gi, '')
-      .replace(/^:::\s*[A-Za-z]*\s*$/gm, '')
-      .replace(/^```[^\n]*$/gm, '')          // 只去围栏行，代码正文仍算字数
-      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-      .replace(/^\s{0,3}#{1,6}\s*/gm, '')
-      .replace(/^\s{0,3}>\s?/gm, '')
-      .replace(/^\s{0,3}[-*+]\s+/gm, '')
-      .replace(/^\s{0,3}\d+\.\s+/gm, '')
-      .replace(/[`~_=+*#|\[\]()]/g, '');
-    var cn = (plain.match(/[\u3400-\u9fff]/g) || []).length;
-    var en = (plain.match(/[A-Za-z0-9]+/g) || []).length;
+  // 字数 / 段落 / 阅读时长一律以「最终公众号正文」为准：
+  // LPDocStore.html 就是「复制」按钮写进剪贴板的那份 HTML（摘要框、目录、
+  // 章节条、随章进度、金句、提示框、作者栏等模块都在里面），
+  // 与粘贴进公众号后台后的成品一致；Markdown 源只用于编辑，不再参与统计。
+  function articleHTML() {
+    var st = window.LPDocStore;
+    return st && typeof st.html === 'string' ? st.html : '';
+  }
+
+  function statRoot(html) {
+    var doc = new DOMParser().parseFromString('<div id="lp-stat-root">' + html + '</div>', 'text/html');
+    var root = doc.getElementById('lp-stat-root');
+    if (!root) return null;
+    root.querySelectorAll('script, style, noscript').forEach(function (el) { el.remove(); });
+    // 复制时站外链接会被改写成「文字（URL）」，统计里补上这部分文字，
+    // 数字才和真正粘贴到公众号后台的内容对得上。
+    root.querySelectorAll('a[href]').forEach(function (a) {
+      var href = a.getAttribute('href') || '';
+      if (!href || href.charAt(0) === '#' || /^(mailto:|tel:)/i.test(href)) return;
+      var keep = false;
+      try {
+        keep = /(^|\.)mp\.weixin\.qq\.com$/i.test(new URL(href, 'https://placeholder.invalid').host);
+      } catch (e) { keep = true; }
+      if (!keep) a.appendChild(doc.createTextNode(' ( ' + href + ' )'));
+    });
+    return root;
+  }
+
+  function computeStats() {
+    var root = statRoot(articleHTML());
+    if (!root) return null;
+
+    // 字数：成品正文里所有可见文字。中文按字，英文单词 / 数字串按 1 计，标点不计。
+    // 逐文本节点拼接并留空格，避免相邻块的英文被连成一个词。
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    var parts = [], node;
+    while ((node = walker.nextNode())) parts.push(node.nodeValue || '');
+    var text = parts.join(' ').replace(/[|·▸◆●•…]/g, ' ');
+    var cn = (text.match(/[\u3400-\u9fff]/g) || []).length;
+    var en = (text.match(/[A-Za-z0-9]+/g) || []).length;
     var chars = cn + en;
 
-    // 段落：按空行分块，只数正文自然段；标题、代码块、占位符、表格、分隔线不算段落。
-    var paraSrc = md
-      .replace(/```[\s\S]*?```/g, '')
-      .replace(/\[LP_[A-Z_]+:[^\]]*\]/g, '')
-      .replace(/\[TOC\]/gi, '')
-      .replace(/^:::\s*[A-Za-z]*\s*$/gm, '')
-      .replace(/^\s{0,3}\|[\s:|-]+\|\s*$/gm, '');
-    var paras = paraSrc.split(/\n\s*\n/).filter(function (b) {
-      var t = b.trim();
-      if (!t) return false;
-      if (/^#{1,6}\s/.test(t)) return false;
-      if (/^[-*_]{3,}$/.test(t)) return false;
-      if (/^\|[\s\S]*\|$/.test(t)) return false;
-      return true;
+    // 段落：成品正文的自然段（p / li / 标题 / 引用）加上承载正文的模块
+    // （摘要框、提示框、金句框、作者栏）；目录、进度条、章节条是导航装饰，不算段落。
+    var cand = Array.prototype.slice.call(root.querySelectorAll(
+      'p, li, h1, h2, h3, h4, h5, h6, blockquote, ' +
+      '.lp-abs-body, .lp-notice-box, .lp-quote-text, .lp-author-bar'
+    )).filter(function (el) {
+      var t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      return t && /[\u3400-\u9fffA-Za-z0-9]/.test(t);
+    });
+    // 模块容器与其内部 p 会同时命中，只保留外层，避免一段被数两次。
+    var paras = cand.filter(function (el) {
+      return !cand.some(function (o) { return o !== el && o.contains(el); });
     }).length;
 
     return { chars: chars, paras: paras, mins: Math.max(1, Math.ceil(chars / 350)) };
   }
 
   function updateStats() {
-    var s = computeStats(getMarkdown());
+    var s = computeStats();
+    if (!s) return;                       // 成品正文还没生成，保留上一次的数字
     document.querySelectorAll('[data-lp-stat]').forEach(function (el) {
       var k = el.getAttribute('data-lp-stat');
       if (s[k] != null) el.textContent = s[k];
@@ -1194,13 +1216,18 @@
       injectAll();
       waitFor('.cm-content', function () {
         updateStats();
-        // 统计只跟随完整文档内容变化：监听 .cm-content 的 DOM 会被视口虚拟化与
-        // 语法高亮重绘反复触发，数字就会在没改内容时自己跳动。
-        var lastMd = getMarkdown();
+        // 统计以成品正文为准：Markdown 改动和异步重新排版（换模板、开关模块等）
+        // 都会让成品变化，两者任一变化就刷新；不监听 .cm-content 的 DOM 重绘，
+        // 否则视口虚拟化与语法高亮会让数字在没改内容时自己跳。
+        function statSig() {
+          var st = window.LPDocStore || {};
+          return (st.markdown || '') + '\u0000' + (st.html || '');
+        }
+        var lastSig = statSig();
         setInterval(function () {
-          var md = getMarkdown();
-          if (md !== lastMd) { lastMd = md; scheduleStats(); }
-        }, 300);
+          var sig = statSig();
+          if (sig !== lastSig) { lastSig = sig; scheduleStats(); }
+        }, 250);
       });
       var appMo = new MutationObserver(function () { injectAll(); });
       var app = document.querySelector('#app');
