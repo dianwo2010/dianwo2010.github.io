@@ -1,4 +1,4 @@
-/* 电我公众号排版助手 · 本地增强层
+/* DW公众号排版助手 · 本地增强层
  * 不改动原应用逻辑，只在页面上叠加快捷功能与品牌界面。
  */
 (function () {
@@ -970,7 +970,7 @@
     var logo = document.createElement('img');
     logo.className = 'lp-brand-logo';
     logo.src = './dianwo-logo.jpg';
-    logo.alt = '电我公众号排版助手';
+    logo.alt = 'DW公众号排版助手';
     holder.appendChild(logo);
   }
 
@@ -998,6 +998,133 @@
     var oldCount = titleBar.querySelector(':scope > span.text-xs.text-muted-foreground');
     if (oldCount) oldCount.style.display = 'none';
     if (stats.parentElement !== titleBar) titleBar.appendChild(stats);
+  }
+
+  /* ---------- 标题栏「Markdown 语法」链接 + 悬停速查 ---------- */
+  var SYNTAX_ROWS = [
+    ['# 标题', '一级标题'],
+    ['## 章节', '二级标题（自动成章节）'],
+    ['**粗体**', '加粗'],
+    ['*斜体*', '斜体'],
+    ['~~删除线~~', '删除线'],
+    ['> 引用', '引用块'],
+    ['- 列表', '无序列表'],
+    ['1. 列表', '有序列表'],
+    ['[文字](链接)', '超链接'],
+    ['![说明](图片)', '插入图片'],
+    ['`行内代码`', '等宽代码'],
+    ['``` 代码块 ```', '围栏代码块'],
+    ['---', '分隔线'],
+    ['[TOC]', '自动目录'],
+    ['::: tip ... :::', '提示 / 警示框']
+  ];
+
+  var mdPop = null, mdHideTimer = null;
+
+  function syntaxPopHTML() {
+    return '<div class="lp-md-pop-head">Markdown 语法速查</div>' +
+      '<table class="lp-md-pop-table"><tbody>' +
+      SYNTAX_ROWS.map(function (r) {
+        return '<tr><td><code>' + esc(r[0]) + '</code></td><td>' + esc(r[1]) + '</td></tr>';
+      }).join('') +
+      '</tbody></table>' +
+      '<a class="lp-md-pop-more" href="#">查看「帮助」中的完整 Markdown 语法 →</a>';
+  }
+
+  function ensureSyntaxPop() {
+    if (mdPop) return mdPop;
+    mdPop = document.createElement('div');
+    mdPop.className = 'lp-md-pop';
+    mdPop.innerHTML = syntaxPopHTML();
+    document.body.appendChild(mdPop);
+    mdPop.addEventListener('mouseenter', function () { clearTimeout(mdHideTimer); });
+    mdPop.addEventListener('mouseleave', function () { hideSyntaxPop(); });
+    mdPop.querySelector('.lp-md-pop-more').addEventListener('click', function (e) {
+      e.preventDefault();
+      openHelpSyntax();
+    });
+    return mdPop;
+  }
+
+  function showSyntaxPop(anchor) {
+    var pop = ensureSyntaxPop();
+    clearTimeout(mdHideTimer);
+    var r = anchor.getBoundingClientRect();
+    var w = pop.offsetWidth || 300;
+    var left = Math.min(Math.max(10, r.left), Math.max(10, window.innerWidth - w - 12));
+    var top = r.bottom + 8;
+    if (top + pop.offsetHeight > window.innerHeight - 10) {
+      top = Math.max(10, r.top - pop.offsetHeight - 8);
+    }
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+    pop.classList.add('is-open');
+  }
+
+  function hideSyntaxPop(immediate) {
+    clearTimeout(mdHideTimer);
+    if (immediate) { if (mdPop) mdPop.classList.remove('is-open'); return; }
+    mdHideTimer = setTimeout(function () {
+      if (mdPop) mdPop.classList.remove('is-open');
+    }, 180);
+  }
+
+  function findSyntaxHeading() {
+    return Array.prototype.filter.call(document.querySelectorAll('h3'), function (x) {
+      return (x.textContent || '').trim() === '支持的语法';
+    })[0] || null;
+  }
+
+  function locateHelpSyntax() {
+    var h = findSyntaxHeading();
+    if (!h) return false;
+    h.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    var sec = h.parentElement;
+    if (sec) {
+      sec.classList.remove('lp-syntax-flash');
+      void sec.offsetWidth;
+      sec.classList.add('lp-syntax-flash');
+      setTimeout(function () { sec.classList.remove('lp-syntax-flash'); }, 1900);
+    }
+    return true;
+  }
+
+  function openHelpSyntax() {
+    hideSyntaxPop(true);
+    var h = findSyntaxHeading();
+    var dialog = h && h.closest('[data-state]');
+    var visible = !!dialog && dialog.getAttribute('data-state') === 'open';
+    if (!visible) {
+      var btn = Array.prototype.filter.call(document.querySelectorAll('#app header nav button'), function (b) {
+        return (b.textContent || '').trim() === '帮助';
+      })[0];
+      if (btn) btn.click();
+    }
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      if (locateHelpSyntax() || tries >= 15) clearInterval(timer);
+    }, 120);
+  }
+
+  function injectMarkdownSyntax() {
+    var section = document.querySelector('.editor-pane section');
+    if (!section) return;
+    var titleBar = section.querySelector(':scope > div');
+    var labelBox = titleBar && titleBar.querySelector(':scope > div');
+    if (!labelBox || labelBox.querySelector('.lp-md-syntax')) return;
+    var link = document.createElement('a');
+    link.className = 'lp-md-syntax';
+    link.href = '#markdown-syntax';
+    link.textContent = 'Markdown 语法';
+    link.setAttribute('title', '悬停查看语法速查，点击打开「帮助」中的 Markdown 语法');
+    link.setAttribute('aria-label', 'Markdown 语法，点击查看帮助中的完整语法');
+    link.addEventListener('mouseenter', function () { showSyntaxPop(link); });
+    link.addEventListener('mouseleave', function () { hideSyntaxPop(); });
+    link.addEventListener('focus', function () { showSyntaxPop(link); });
+    link.addEventListener('blur', function () { hideSyntaxPop(); });
+    link.addEventListener('click', function (e) { e.preventDefault(); openHelpSyntax(); });
+    labelBox.appendChild(link);
   }
 
   function moveSettingsToPreview() {
@@ -1155,6 +1282,7 @@
   function injectAll() {
     injectLogo();
     injectHeaderStats();
+    injectMarkdownSyntax();
     moveSettingsToPreview();
     injectQuickBar();
     injectStatusBar();
