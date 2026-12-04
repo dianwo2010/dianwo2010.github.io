@@ -31,6 +31,55 @@
     <meta name="twitter:description" content="Markdown 格式轻松转成公众号排版" />
     <meta name="twitter:image" content="./favicon-96x96.png" />
 
+    <!-- 默认示例文档：主程序与本地存档迁移共用这一份内容 -->
+    <script id="dianwo-default-md" type="text/plain">
+:::intro
+写一篇公众号文章，最花时间的往往不是内容，而是排版。电我公众号排版助手把这一步省掉：左边写 Markdown，右边就是公众号里的样子，写完一键复制，粘贴到后台就能发。
+:::
+
+长文容易让人读丢。开头一份目录，每个章节自动带上阅读进度，读者随时知道自己走到哪儿了。
+
+[TOC]
+
+## 为什么需要它
+
+公众号后台对 Markdown 并不友好：标题要手动调，引用、列表、配图要反复粘贴修格式，一篇文章排完，常常比写还累。
+
+电我的做法是把两件事分开——**内容归内容，排版归排版**。你只管用熟悉的 Markdown 写，标题层级、段落间距、强调样式、章节编号，交给工具一次成型；输出的是公众号能直接识别的内联样式，不带任何多余依赖。
+
+## 它替你做好了哪些事
+
+- **版式与配色**：内置多套模板，摘要框、目录条、章节条、摘录框、阅读进度都能单独挑选样式，也可以统一「随模板」。
+- **章节感**：H2 自动成为章节，序号可开可关，进度条跟着章节一路往下走。
+- **常用模块**：提示、警示、声明、金句摘录、引用块、脚注，设置里开关一下就出现。
+- **文末作者栏**：头像与作者信息排成一行，颜色跟着模板走。
+- **一键交付**：复制后粘贴进公众号后台，样式、链接、图片都在。
+
+::: tip
+公众号内链会原样保留、可以点击；站外链接会自动改写成「文字（URL）」，避免发出去点不开。
+:::
+
+## 发布只要三步
+
+1. 左边写 Markdown，右边手机预览实时跟着变。
+2. 打开「设置」，挑版式、配色，再选摘要框、章节条和进度条的样式。
+3. 点「复制」，到公众号后台粘贴，检查一遍就能群发。
+
+字数、段落数和预计阅读时长会实时显示，内容也存在本机浏览器里，关掉页面再回来还在。
+
+:::highlight
+排版不该是写完之后的第二份工作。
+:::
+
+想先看看成品，可以读这篇[参考文章](https://mp.weixin.qq.com/s/s2n2qUN_87D6dGUq5V-JPA)，再把左边的示例文字换成自己的。
+
+![一张示例图片](./light.jpg)
+
+## 开始写吧
+
+把这些示例删掉，写下第一段。剩下的，交给电我。
+</script>
+
     <!-- 旧版本地文档存档迁移：保留用户已写内容 -->
     <script>
       try {
@@ -39,6 +88,7 @@
         if (!localStorage.getItem(nextKey) && localStorage.getItem(previousKey)) {
           localStorage.setItem(nextKey, localStorage.getItem(previousKey));
         }
+        var defaultMd = (document.getElementById('dianwo-default-md')?.textContent || '').trim();
         // 旧默认作者 / 头像升级为当前默认值；用户手动改过的值保持不变。
         var saved = localStorage.getItem(nextKey);
         if (saved) {
@@ -49,6 +99,14 @@
           }
           if (doc.avatar === '/leping-avatar.svg' || doc.avatar === '/dianwo-logo.jpg' || doc.avatar === 'lp:logo') {
             doc.avatar = ''; changed = true;
+          }
+          // 默认示例改版：仅当仍是原封不动的旧示例时替换，用户自己写的内容不动。
+          var md = doc.markdown;
+          if (defaultMd && typeof md === 'string' &&
+              md.indexOf('这是一份示例文档') !== -1 &&
+              md.indexOf('## 写完后怎么办') !== -1 &&
+              md.indexOf('K3mjmkLye79Khem18QHORw') !== -1) {
+            doc.markdown = defaultMd; changed = true;
           }
           if (changed) localStorage.setItem(nextKey, JSON.stringify(doc));
         }
