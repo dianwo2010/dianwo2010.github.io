@@ -1,0 +1,1180 @@
+/* 电我公众号排版助手 · 本地增强层
+ * 不改动原应用逻辑，只在页面上叠加快捷功能与品牌界面。
+ */
+(function () {
+  'use strict';
+
+  var SNIP_KEY = 'leping.snippets.v1';
+  var THEME_KEY = 'leping.theme.v1';
+  var savedRange = null;
+  var statTimer = null;
+
+  var L = function () { return Array.prototype.join.call(arguments, '\n'); };
+
+  var DEFAULT_SNIPPETS = [
+    { id: 'd1', cat: '常用结构', name: '开头摘要', text: L(':::intro', '一句话说清楚这篇文章要解决什么问题。', ':::', '') },
+    { id: 'd2', cat: '常用结构', name: '全文导航', text: L('[TOC]', '') },
+    { id: 'd3', cat: '常用结构', name: '章节标题', text: L('## 01 小标题', '') },
+    { id: 'd4', cat: '常用结构', name: '任务清单', text: L('- [x] 已完成的事项', '- [ ] 待办的事项', '') },
+    { id: 'd5', cat: '常用结构', name: '分隔线', text: L('', '---', '') },
+    { id: 'd6', cat: '常用结构', name: '表格模板', text: L('| 项目 | 说明 |', '| --- | --- |', '| 项目一 | 说明一 |', '| 项目二 | 说明二 |', '') },
+    { id: 'd7', cat: '常用结构', name: '图片占位', text: L('![图片说明](https://example.com/image.jpg)', '') },
+    { id: 'd8', cat: '常用结构', name: '代码块', text: L('```js', '// 在这里写代码', '```', '') },
+    { id: 'd9', cat: '常用结构', name: '脚注', text: L('这里有一处需要解释的概念[^1]。', '', '[^1]: 脚注内容写在文末。', '') },
+    { id: 'd10', cat: '强调容器', name: '金句', text: L(':::highlight', '把最关键的一句话放在这里。', ':::', '') },
+    { id: 'd11', cat: '强调容器', name: '提示', text: L('::: tip', '一条补充提示。', ':::', '') },
+    { id: 'd12', cat: '强调容器', name: '笔记', text: L('::: note', '一段背景信息。', ':::', '') },
+    { id: 'd13', cat: '强调容器', name: '警告', text: L('::: warning', '这里需要特别注意。', ':::', '') },
+    { id: 'd14', cat: '强调容器', name: '危险', text: L('::: danger', '高风险操作，请谨慎。', ':::', '') },
+    { id: 'd15', cat: '强调容器', name: '独白', text: L('::: say', '写给读者的一段心里话。', ':::', '') },
+    { id: 'd16', cat: '强调容器', name: '多角色对话', text: L(':::chat', '作者: 第一个问题？', '读者: 一个简单的回答。', '作者: 那关键点是什么？', '读者: 结论放在这里。', ':::', '') },
+    { id: 'd17', cat: '公众号转化', name: '结尾引导关注', text: L('---', '', '如果这篇文章对你有帮助，欢迎点个「在看」。', '关注「乐平」，我们会继续写更多实用内容。', '') },
+    { id: 'd18', cat: '公众号转化', name: '阅读原文引导', text: L('点击下方「阅读原文」，查看完整资料与延伸阅读。', '') },
+    { id: 'd19', cat: '公众号转化', name: '二维码占位', text: L('> 扫码关注「乐平」  ', '> ![二维码](https://example.com/qrcode.png)', '') },
+    { id: 'd20', cat: '公众号转化', name: '版权声明', text: L('> 本文由「乐平」整理，转载请注明出处。', '') },
+    { id: 'd21', cat: '公众号转化', name: '免责声明', text: L('> 本文仅为个人观点，仅供参考，不构成任何建议。', '') },
+    { id: 'd22', cat: '公众号转化', name: '商务联系', text: L('商务合作 / 内容纠错，请在公众号后台留言。', '') },
+    { id: 'd23', cat: '常用结构', name: '阶段进度条', text: L('', '[LP_PROGRESS:从公测到全量，分四步走|每一步进展都会在公众号同步|路线]', '', '') },
+    { id: 'd24', cat: '常用结构', name: '导语框 + 目录条（组合）', text: L('[LP_META:企业新闻 · 公司动态]', '[LP_ABSTRACT:近日，公司召开年度工作会议，回顾一年来的工作成果，分析面临的机遇与挑战。]', '[LP_TOC]', '') },
+    { id: 'd25', cat: '常用结构', name: '导语摘要框', text: L('', '[LP_ABSTRACT:一句话说清楚这篇文章要讲什么。]', '', '') },
+    { id: 'd26', cat: '常用结构', name: '目录条', text: L('', '[LP_TOC]', '', '') },
+    { id: 'd27', cat: '常用结构', name: '分类副标题', text: L('', '[LP_META:企业新闻 · 公司动态]', '', '') },
+    { id: 'd28', cat: '复刻模块', name: '金句摘录框（白卡片）', text: L('', '[LP_QUOTE:少年强则国强。——梁启超《少年中国说》|Young people need to be different]', '', '') },
+    { id: 'd29', cat: '复刻模块', name: '企业朱红组合', text: L('[LP_META:企业新闻 · 公司动态]', '[LP_ABSTRACT:近日，公司召开年度工作会议，回顾一年来的工作成果，分析面临的机遇与挑战，部署新一年的重点任务。]', '[LP_TOC]', '', '## 回望过去一年', '', '过去一年，我们围绕核心业务稳步推进，在多个方向取得了阶段性成果。', '', '## 明确新一年目标', '', '新的一年，将继续把精力放在最重要的事情上。', '') },
+    { id: 'd30', cat: '复刻模块', name: '青春橙组合', text: L('[LP_META:青春 · 成长]', '[LP_ABSTRACT:青春需要目标，也需要好的习惯。坚持读书，保持运动，学会规划时间，照顾好自己的身体和情绪。]', '[LP_TOC]', '', '## 做更好的自己', '', '青春需要目标，也需要好的习惯。', '', '[LP_QUOTE:少年强则国强。——梁启超《少年中国说》|This is Youth Day]', '', '## 保持热爱', '', '把每一件小事做好，就是最好的成长。', '') }
+  ];
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function val(id) {
+    var el = document.getElementById(id);
+    return el ? el.value : '';
+  }
+
+  function getCM() { return document.querySelector('.cm-content'); }
+
+  function getMarkdown() {
+    var cm = getCM();
+    if (!cm) return '';
+    var lines = cm.querySelectorAll('.cm-line');
+    if (!lines.length) return cm.textContent.replace(/\u200b/g, '');
+    return Array.prototype.map.call(lines, function (el) {
+      return el.textContent.replace(/\u200b/g, '');
+    }).join('\n');
+  }
+
+  function restoreSelection() {
+    var cm = getCM();
+    if (!cm) return false;
+    cm.focus();
+    var sel = window.getSelection();
+    if (savedRange && cm.contains(savedRange.startContainer)) {
+      sel.removeAllRanges();
+      sel.addRange(savedRange);
+      return true;
+    }
+    if (sel.rangeCount && cm.contains(sel.anchorNode)) return true;
+    var r = document.createRange();
+    r.selectNodeContents(cm);
+    r.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(r);
+    return true;
+  }
+
+  function insertText(text) {
+    if (!restoreSelection()) return;
+    var ok = false;
+    try { ok = document.execCommand('insertText', false, text); } catch (e) { ok = false; }
+    if (!ok) {
+      var cm = getCM();
+      cm.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType: 'insertText', data: text }));
+    }
+    savedRange = null;
+    scheduleStats();
+  }
+
+  function replaceAll(text) {
+    var cm = getCM();
+    if (!cm) { toast('编辑器还没准备好'); return; }
+    cm.focus();
+    var sel = window.getSelection();
+    var r = document.createRange();
+    r.selectNodeContents(cm);
+    sel.removeAllRanges();
+    sel.addRange(r);
+    var ok = false;
+    try { ok = document.execCommand('insertText', false, text); } catch (e) { ok = false; }
+    if (!ok) {
+      cm.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType: 'insertText', data: text }));
+    }
+    scheduleStats();
+  }
+
+  function computeStats(md) {
+    var plain = md
+      .replace(/```[\s\S]*?```/g, '')
+      .replace(/`[^`]*`/g, '')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/^\s{0,3}#{1,6}\s*/gm, '')
+      .replace(/^\s{0,3}[-*>]\s+/gm, '')
+      .replace(/[~_=+|\[\]()]/g, '');
+    var cn = (plain.match(/[\u4e00-\u9fff]/g) || []).length;
+    var en = (plain.match(/[A-Za-z0-9]+/g) || []).length;
+    var chars = cn + en;
+    var paras = md.split(/\n\s*\n/).filter(function (p) { return p.trim(); }).length;
+    return { chars: chars, paras: paras, mins: Math.max(1, Math.ceil(chars / 350)) };
+  }
+
+  function updateStats() {
+    var s = computeStats(getMarkdown());
+    document.querySelectorAll('[data-lp-stat]').forEach(function (el) {
+      el.setAttribute('data-lp-stat', el.getAttribute('data-lp-stat'));
+      el.textContent = s[el.getAttribute('data-lp-stat')];
+    });
+  }
+
+  function scheduleStats() {
+    clearTimeout(statTimer);
+    statTimer = setTimeout(updateStats, 200);
+  }
+
+  function toast(msg) {
+    var t = document.createElement('div');
+    t.className = 'lp-toast';
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(function () { t.classList.add('is-out'); }, 1800);
+    setTimeout(function () { t.remove(); }, 2300);
+  }
+
+  function stamp() {
+    var d = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
+  }
+
+  function downloadMD() {
+    var md = getMarkdown();
+    if (!md.trim()) { toast('还没有内容可导出'); return; }
+    var blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = '乐平排版-' + stamp() + '.md';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    toast('Markdown 已导出');
+  }
+
+  function copyMD() {
+    var md = getMarkdown();
+    if (!md.trim()) { toast('还没有内容可复制'); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(md).then(function () { toast('Markdown 源码已复制'); }, fallback);
+    } else fallback();
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = md;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); toast('Markdown 源码已复制'); }
+      catch (e) { toast('复制失败，请手动选择'); }
+      ta.remove();
+    }
+  }
+
+  function ensureFileInput() {
+    var input = document.querySelector('#lp-file-input');
+    if (input) return input;
+    input = document.createElement('input');
+    input.type = 'file';
+    input.id = 'lp-file-input';
+    input.accept = '.md,.markdown,.txt';
+    input.style.display = 'none';
+    input.addEventListener('change', function () {
+      var file = input.files && input.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        replaceAll(String(reader.result || ''));
+        toast('已导入 ' + file.name);
+      };
+      reader.readAsText(file, 'UTF-8');
+      input.value = '';
+    });
+    document.body.appendChild(input);
+    return input;
+  }
+
+  /* ---------- 主题 ---------- */
+  function applyTheme(theme) {
+    document.documentElement.setAttribute('data-lp-theme', theme);
+    try { localStorage.setItem(THEME_KEY, theme); } catch (e) {}
+    document.querySelectorAll('[data-lp-theme-label]').forEach(function (el) {
+      el.textContent = theme === 'dark' ? '暗色' : '浅色';
+    });
+  }
+
+  function toggleTheme() {
+    var cur = document.documentElement.getAttribute('data-lp-theme') || 'light';
+    applyTheme(cur === 'dark' ? 'light' : 'dark');
+  }
+
+  /* ---------- 片段库 ---------- */
+  function loadCustom() {
+    try {
+      var v = JSON.parse(localStorage.getItem(SNIP_KEY) || '[]');
+      return Array.isArray(v) ? v : [];
+    } catch (e) { return []; }
+  }
+
+  function saveCustom(arr) {
+    try { localStorage.setItem(SNIP_KEY, JSON.stringify(arr)); } catch (e) { toast('本地存储不可用'); }
+  }
+
+  function allSnippets() {
+    return DEFAULT_SNIPPETS.concat(loadCustom().map(function (s) {
+      return { id: s.id, cat: '我的片段', name: s.name, text: s.text, custom: true };
+    }));
+  }
+
+  function renderSnippets() {
+    var list = document.querySelector('.lp-snippet-list');
+    if (!list) return;
+    var items = allSnippets();
+    var cats = [];
+    items.forEach(function (s) { if (cats.indexOf(s.cat) < 0) cats.push(s.cat); });
+    list.innerHTML = cats.map(function (cat) {
+      var group = items.filter(function (s) { return s.cat === cat; });
+      return '<div class="lp-snip-group"><div class="lp-snip-cat">' + esc(cat) + '</div>' +
+        group.map(function (s) {
+          var idx = items.indexOf(s);
+          return '<div class="lp-snip-item">' +
+            '<button type="button" class="lp-snip-insert" data-lp-snip="' + idx + '">' +
+            '<span>' + esc(s.name) + '</span><small>' + esc(s.text.split('\n')[0].slice(0, 34)) + '</small></button>' +
+            (s.custom ? '<button type="button" class="lp-snip-del" data-lp-del="' + esc(s.id) + '" title="删除">×</button>' : '') +
+            '</div>';
+        }).join('') + '</div>';
+    }).join('');
+  }
+
+  function ensureDrawer() {
+    var drawer = document.querySelector('.lp-drawer');
+    if (drawer) return drawer;
+    drawer = document.createElement('div');
+    drawer.className = 'lp-drawer';
+    drawer.innerHTML =
+      '<div class="lp-drawer-mask" data-lp-close></div>' +
+      '<aside class="lp-drawer-panel">' +
+      '<div class="lp-drawer-head"><div><strong>片段库</strong><span>公众号常用结构，一键插入</span></div>' +
+      '<button type="button" class="lp-drawer-close" data-lp-close aria-label="关闭">×</button></div>' +
+      '<div class="lp-snippet-list"></div>' +
+      '<div class="lp-snippet-add">' +
+      '<div class="lp-add-title">＋ 添加我的片段</div>' +
+      '<input id="lp-snip-name" type="text" placeholder="片段名称，例如：开头引导" />' +
+      '<textarea id="lp-snip-body" rows="3" placeholder="粘贴 Markdown 内容……"></textarea>' +
+      '<button type="button" id="lp-snip-save">保存到我的片段</button>' +
+      '</div></aside>';
+    document.body.appendChild(drawer);
+    drawer.addEventListener('click', function (e) {
+      if (e.target.closest('[data-lp-close]')) { closeDrawer(); return; }
+      var ins = e.target.closest('[data-lp-snip]');
+      if (ins) {
+        var s = allSnippets()[Number(ins.getAttribute('data-lp-snip'))];
+        if (s) { closeDrawer(); insertText(s.text); toast('已插入：' + s.name); }
+        return;
+      }
+      var del = e.target.closest('[data-lp-del]');
+      if (del) {
+        var id = del.getAttribute('data-lp-del');
+        saveCustom(loadCustom().filter(function (x) { return x.id !== id; }));
+        renderSnippets();
+        toast('已删除');
+        return;
+      }
+      if (e.target.id === 'lp-snip-save') {
+        var name = (document.querySelector('#lp-snip-name').value || '').trim();
+        var body = document.querySelector('#lp-snip-body').value;
+        if (!name || !body.trim()) { toast('名称和内容都要填'); return; }
+        var arr = loadCustom();
+        arr.push({ id: 'c' + Date.now(), name: name, text: body });
+        saveCustom(arr);
+        document.querySelector('#lp-snip-name').value = '';
+        document.querySelector('#lp-snip-body').value = '';
+        renderSnippets();
+        toast('已保存到我的片段');
+      }
+    });
+    renderSnippets();
+    return drawer;
+  }
+
+  function openDrawer() {
+    var d = ensureDrawer();
+    renderSnippets();
+    requestAnimationFrame(function () { d.classList.add('is-open'); });
+  }
+
+  function closeDrawer() {
+    document.querySelectorAll('.lp-drawer.is-open').forEach(function (d) { d.classList.remove('is-open'); });
+  }
+
+  /* ---------- 文字处理 ---------- */
+  function escapeRegex(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+  function makeRegex() {
+    var find = val('lp-find');
+    if (!find) { toast('先填查找内容'); return null; }
+    var flags = document.getElementById('lp-case').checked ? 'g' : 'gi';
+    try {
+      return document.getElementById('lp-regex').checked ? new RegExp(find, flags) : new RegExp(escapeRegex(find), flags);
+    } catch (e) {
+      toast('正则写错了：' + e.message);
+      return null;
+    }
+  }
+
+  function doReplace(countOnly) {
+    var re = makeRegex();
+    if (!re) return;
+    var md = getMarkdown();
+    var matches = md.match(re);
+    var n = matches ? matches.length : 0;
+    if (!n) { setToolResult('没有找到匹配内容'); return; }
+    if (countOnly) { setToolResult('找到 ' + n + ' 处匹配'); return; }
+    var replacement = val('lp-replace');
+    replaceAll(md.replace(re, replacement));
+    setToolResult('已替换 ' + n + ' 处');
+  }
+
+  function setToolResult(msg) {
+    var el = document.getElementById('lp-tool-result');
+    if (el) el.textContent = msg;
+  }
+
+  function applyClean(kind) {
+    var md = getMarkdown();
+    var out = md;
+    if (kind === 'toHalf') {
+      var map = { '，': ',', '。': '.', '；': ';', '：': ':', '？': '?', '！': '!', '（': '(', '）': ')', '【': '[', '】': ']', '“': '"', '”': '"', '‘': "'", '’': "'", '、': ', ' };
+      out = md.replace(/[，。；：？！（）【】“”‘’、]/g, function (c) { return map[c]; });
+    } else if (kind === 'toFull') {
+      var map2 = { ',': '，', '.': '。', ';': '；', ':': '：', '?': '？', '!': '！', '(': '（', ')': '）', '[': '【', ']': '】', '"': '“', "'": '‘' };
+      out = md.replace(/[,.;:?!()\[\]"']/g, function (c) { return map2[c]; });
+    } else if (kind === 'trimEnd') {
+      out = md.replace(/[ \t]+$/gm, '');
+    } else if (kind === 'squeezeBlank') {
+      out = md.replace(/\n{3,}/g, '\n\n');
+    } else if (kind === 'noBlank') {
+      out = md.replace(/^\s*$\n?/gm, '');
+    } else if (kind === 'cjkSpace') {
+      out = md.replace(/([\u4e00-\u9fff])([A-Za-z0-9])/g, '$1 $2').replace(/([A-Za-z0-9])([\u4e00-\u9fff])/g, '$1 $2');
+    } else if (kind === 'boldKeyword') {
+      var kw = val('lp-keyword').trim();
+      if (!kw) { toast('先填关键词'); return; }
+      var re = new RegExp(escapeRegex(kw), 'g');
+      var count = (md.match(re) || []).length;
+      if (!count) { setToolResult('没有找到关键词'); return; }
+      out = md.replace(re, '**' + kw + '**');
+      setToolResult('已加粗 ' + count + ' 处');
+    } else if (kind === 'imageToText') {
+      out = md.replace(/!\[([^\]]*)\]\([^)]*\)/g, '（图片：$1）');
+    }
+    if (out === md) { setToolResult('没有需要修改的内容'); return; }
+    replaceAll(out);
+    if (kind !== 'boldKeyword') setToolResult('处理完成');
+  }
+
+  function renderOutline() {
+    var box = document.getElementById('lp-outline');
+    if (!box) return;
+    var lines = getMarkdown().split('\n');
+    var items = [];
+    lines.forEach(function (line, i) {
+      var m = line.match(/^(#{2,3})\s+(.+)$/);
+      if (m) items.push({ level: m[1].length, text: m[2], line: i + 1 });
+    });
+    if (!items.length) { box.innerHTML = '<div class="lp-outline-empty">还没有 H2 / H3 标题</div>'; return; }
+    box.innerHTML = items.map(function (it) {
+      return '<div class="lp-outline-item' + (it.level === 3 ? ' is-sub' : '') + '"><span>' + esc(it.text) + '</span><small>L' + it.line + '</small></div>';
+    }).join('');
+  }
+
+  function ensureToolsDrawer() {
+    var d = document.getElementById('lp-tools-drawer');
+    if (d) return d;
+    d = document.createElement('div');
+    d.id = 'lp-tools-drawer';
+    d.className = 'lp-drawer lp-tools';
+    d.innerHTML =
+      '<div class="lp-drawer-mask" data-lp-close></div>' +
+      '<aside class="lp-drawer-panel">' +
+      '<div class="lp-drawer-head"><div><strong>文字处理</strong><span>替换、清洗、结构检查</span></div>' +
+      '<button type="button" class="lp-drawer-close" data-lp-close aria-label="关闭">×</button></div>' +
+      '<div class="lp-tools-tabs">' +
+      '<button type="button" data-lp-tab="replace" class="is-active">查找替换</button>' +
+      '<button type="button" data-lp-tab="clean">文本清洗</button>' +
+      '<button type="button" data-lp-tab="outline">文章大纲</button>' +
+      '</div>' +
+      '<div class="lp-tools-body">' +
+      '<section data-lp-panel="replace" class="is-active">' +
+      '<label>查找内容</label><input id="lp-find" type="text" placeholder="要查找的文字" />' +
+      '<label>替换为</label><input id="lp-replace" type="text" placeholder="留空则删除" />' +
+      '<div class="lp-tool-checks"><label><input id="lp-regex" type="checkbox" /> 正则表达式</label><label><input id="lp-case" type="checkbox" /> 区分大小写</label></div>' +
+      '<div class="lp-tool-actions"><button type="button" id="lp-count">统计匹配</button><button type="button" id="lp-replace-all" class="lp-primary">全部替换</button></div>' +
+      '<div id="lp-tool-result" class="lp-tool-result">提示：留空“替换为”即可批量删除。</div>' +
+      '</section>' +
+      '<section data-lp-panel="clean">' +
+      '<div class="lp-clean-grid">' +
+      '<button type="button" data-lp-clean="toHalf">全角标点 → 半角</button>' +
+      '<button type="button" data-lp-clean="toFull">半角标点 → 全角</button>' +
+      '<button type="button" data-lp-clean="trimEnd">删除行尾空格</button>' +
+      '<button type="button" data-lp-clean="squeezeBlank">合并连续空行</button>' +
+      '<button type="button" data-lp-clean="noBlank">删除所有空行</button>' +
+      '<button type="button" data-lp-clean="cjkSpace">中英混排加空格</button>' +
+      '<button type="button" data-lp-clean="imageToText">图片转文字占位</button>' +
+      '</div>' +
+      '<label>批量加粗关键词</label>' +
+      '<div class="lp-inline"><input id="lp-keyword" type="text" placeholder="输入关键词" /><button type="button" data-lp-clean="boldKeyword">加粗</button></div>' +
+      '<div class="lp-tool-result">清洗操作直接作用于整篇 Markdown，处理前建议先导出备份。</div>' +
+      '</section>' +
+      '<section data-lp-panel="outline">' +
+      '<div id="lp-outline" class="lp-outline"></div>' +
+      '<button type="button" id="lp-copy-outline" class="lp-outline-copy">复制大纲文字</button>' +
+      '</section>' +
+      '</div></aside>';
+    document.body.appendChild(d);
+
+    d.addEventListener('click', function (e) {
+      if (e.target.closest('[data-lp-close]')) { closeDrawer(); return; }
+      var tab = e.target.closest('[data-lp-tab]');
+      if (tab) {
+        d.querySelectorAll('[data-lp-tab]').forEach(function (b) { b.classList.toggle('is-active', b === tab); });
+        d.querySelectorAll('[data-lp-panel]').forEach(function (p) { p.classList.toggle('is-active', p.getAttribute('data-lp-panel') === tab.getAttribute('data-lp-tab')); });
+        if (tab.getAttribute('data-lp-tab') === 'outline') renderOutline();
+        return;
+      }
+      if (e.target.id === 'lp-count') { doReplace(true); return; }
+      if (e.target.id === 'lp-replace-all') { doReplace(false); return; }
+      var clean = e.target.closest('[data-lp-clean]');
+      if (clean) { applyClean(clean.getAttribute('data-lp-clean')); return; }
+      if (e.target.id === 'lp-copy-outline') {
+        var text = getMarkdown().split('\n').filter(function (l) { return /^#{2,3}\s+/.test(l); }).map(function (l) { return l.replace(/^#+\s+/, ''); }).join('\n');
+        if (!text) { toast('还没有大纲'); return; }
+        navigator.clipboard.writeText(text).then(function () { toast('大纲已复制'); }, function () { toast('复制失败'); });
+      }
+    });
+    return d;
+  }
+
+  function openTools() {
+    var d = ensureToolsDrawer();
+    renderOutline();
+    requestAnimationFrame(function () { d.classList.add('is-open'); });
+  }
+
+  /* ---------- 公众号正文模板 ---------- */
+  function tplAPI() { return window.LPArticleTemplates; }
+
+  function templateLabel() {
+    var api = tplAPI();
+    if (!api) return '正文模板';
+    var t = api.current(), c = api.config();
+    var d = api.densities().filter(function (x) { return x.id === c.density; })[0];
+    return t.name + (d ? ' · ' + d.label : '');
+  }
+
+  function refreshTemplateLabel() {
+    var label = templateLabel();
+    document.querySelectorAll('[data-lp-template-label]').forEach(function (el) { el.textContent = label; });
+  }
+
+  function miniTemplate(t) {
+    var sw = (t.swatch || []).map(function (c) {
+      return '<i style="background:' + c + '"></i>';
+    }).join('');
+    return '<span class="lp-tpl-mini" style="background:' + t.bg + ';color:' + t.text + ';border-color:' + t.border + '">' +
+      '<b style="background:' + t.accent + '"></b>' +
+      '<em style="background:' + t.text + '"></em>' +
+      '<em style="background:' + t.muted + '"></em>' +
+      '</span><span class="lp-tpl-swatches">' + sw + '</span>';
+  }
+
+  function renderTemplates() {
+    var api = tplAPI(), box = document.querySelector('#lp-tpl-list');
+    if (!api || !box) return;
+    var c = api.config();
+    box.innerHTML = api.list().map(function (t) {
+      return '<button type="button" class="lp-tpl-card' + (t.id === c.id ? ' is-active' : '') + '" data-lp-template="' + t.id + '">' +
+        miniTemplate(t) +
+        '<span class="lp-tpl-copy"><strong>' + esc(t.name) + '<small>' + esc(t.tag) + '</small></strong>' +
+        '<span>' + esc(t.desc) + '</span></span></button>';
+    }).join('');
+    document.querySelectorAll('[data-lp-density]').forEach(function (b) {
+      b.classList.toggle('is-active', b.getAttribute('data-lp-density') === c.density);
+    });
+    var picker = document.getElementById('lp-tpl-accent');
+    if (picker) picker.value = c.accent || api.current().accent;
+    var status = document.getElementById('lp-tpl-status');
+    if (status) status.textContent = '当前：' + templateLabel() + (c.accent ? ' · 自定义强调色' : '');
+    refreshTemplateLabel();
+  }
+
+  function ensureTemplateDrawer() {
+    var d = document.getElementById('lp-tpl-drawer');
+    if (d) return d;
+    var api = tplAPI();
+    if (!api) { toast('模板组件未加载'); return null; }
+    d = document.createElement('div');
+    d.id = 'lp-tpl-drawer';
+    d.className = 'lp-drawer lp-templates';
+    d.innerHTML =
+      '<div class="lp-drawer-mask" data-lp-close></div>' +
+      '<aside class="lp-drawer-panel">' +
+      '<div class="lp-drawer-head"><div><strong>公众号正文模板</strong><span>决定粘贴到微信后读者看到的版式与配色</span></div>' +
+      '<button type="button" class="lp-drawer-close" data-lp-close aria-label="关闭">×</button></div>' +
+      '<div class="lp-tpl-note">模板会覆盖正文、标题、引用、表格、金句、目录与代码块的样式；选择后立即刷新预览，并随「复制」一起带入公众号。</div>' +
+      '<div id="lp-tpl-list" class="lp-tpl-list"></div>' +
+      '<div class="lp-tpl-controls">' +
+      '<div class="lp-tpl-control-title">段落密度</div>' +
+      '<div class="lp-tpl-density">' + api.densities().map(function (x) {
+        return '<button type="button" data-lp-density="' + x.id + '">' + esc(x.label) + '</button>';
+      }).join('') + '</div>' +
+      '<div class="lp-tpl-control-title">强调色 <small>不选则使用模板原配色</small></div>' +
+      '<div class="lp-tpl-color"><input id="lp-tpl-accent" type="color" /><button type="button" id="lp-tpl-color-reset">恢复模板配色</button></div>' +
+      '<div id="lp-tpl-status" class="lp-tpl-status"></div>' +
+      '</div></aside>';
+    document.body.appendChild(d);
+
+    d.addEventListener('click', function (e) {
+      if (e.target.closest('[data-lp-close]')) { closeDrawer(); return; }
+      var card = e.target.closest('[data-lp-template]');
+      if (card) {
+        api.set({ id: card.getAttribute('data-lp-template') });
+        renderTemplates();
+        toast('正文模板已切换：' + api.current().name);
+        return;
+      }
+      var den = e.target.closest('[data-lp-density]');
+      if (den) {
+        api.set({ density: den.getAttribute('data-lp-density') });
+        renderTemplates();
+        return;
+      }
+      if (e.target.id === 'lp-tpl-color-reset') {
+        api.set({ accent: '' });
+        renderTemplates();
+        toast('已恢复模板配色');
+      }
+    });
+    var picker = d.querySelector('#lp-tpl-accent');
+    picker.addEventListener('change', function () {
+      api.set({ accent: picker.value });
+      renderTemplates();
+      toast('强调色已更新');
+    });
+    renderTemplates();
+    return d;
+  }
+
+  function openTemplates() {
+    var d = ensureTemplateDrawer();
+    if (!d) return;
+    renderTemplates();
+    requestAnimationFrame(function () { d.classList.add('is-open'); });
+  }
+
+  /* ---------- 设置面板（整体重制） ---------- */
+  var settingsObserver = null;
+  function docStore() { return window.LPDocStore; }
+
+  function seg(key, opts) {
+    return '<div class="lp-set-seg">' + opts.map(function (o) {
+      return '<button type="button" data-lp-seg="' + key + '" data-lp-value="' + esc(o.id) + '">' + esc(o.label) + '</button>';
+    }).join('') + '</div>';
+  }
+
+  function settingsHTML() {
+    var api = tplAPI(), bl = blocksAPI();
+    if (!api) return '';
+    var tplOpts = api.list().map(function (t) {
+      return '<option value="' + t.id + '">' + esc(t.name) + ' · ' + esc(t.tag) + '</option>';
+    }).join('');
+    var codeOpts = api.options.codeTheme.map(function (o) {
+      return '<option value="' + o.id + '">' + esc(o.label) + '</option>';
+    }).join('');
+    var O = bl ? bl.options : { palette: [], abstractStyle: [], tocStyle: [], sectionStyle: [], quoteStyle: [], noticeType: [], progressStyle: [] };
+    var sel = function (id, opts) {
+      return '<select id="' + id + '">' + opts.map(function (o) {
+        return '<option value="' + esc(o.id) + '">' + esc(o.label) + '</option>';
+      }).join('') + '</select>';
+    };
+    var sw = function (id, label, small) {
+      return '<div class="lp-set-switch"><label for="' + id + '">' + label +
+        '<small>' + small + '</small></label><input id="' + id + '" type="checkbox" /></div>';
+    };
+    return '<div class="lp-set-head"><strong>排版设置</strong><span>每一项独立可选 · 决定粘贴到公众号后的最终版式</span></div>' +
+      '<div class="lp-set-body">' +
+
+      '<section class="lp-set-group"><h4>正文模板（整体）</h4>' +
+      '<label>版式</label><select id="lp-set-template">' + tplOpts + '</select>' +
+      '<button type="button" class="lp-set-link" data-lp-set-act="openTemplates">打开模板库（含配色预览）→</button>' +
+      '<label>强调色</label><div class="lp-set-color"><input id="lp-set-accent" type="color" /><button type="button" data-lp-set-act="accentReset">恢复模板原色</button></div>' +
+      '<label>段落密度</label>' + seg('density', api.densities()) +
+      '</section>' +
+
+      '<section class="lp-set-group"><h4>文字与段落</h4>' +
+      '<label>正文字号</label>' + seg('fontSize', api.options.fontSize) +
+      '<label>首行缩进</label>' + seg('indent', api.options.indent) +
+      '<label>段落对齐</label>' + seg('paraAlign', api.options.paraAlign) +
+      '<label>标题对齐</label>' + seg('titleAlign', api.options.titleAlign) +
+      '</section>' +
+
+      '<section class="lp-set-group"><h4>图片与代码</h4>' +
+      '<label>图片圆角</label>' + seg('imageRadius', api.options.imageRadius) +
+      '<label>代码高亮主题</label><select id="lp-set-code-theme">' + codeOpts + '</select>' +
+      '<p class="lp-set-tip">12 套语法高亮主题，代码块底色仍由正文模板决定。</p>' +
+      '</section>' +
+
+      '<section class="lp-set-group"><h4>文末提示框</h4>' +
+      '<p class="lp-set-tip">固定在作者栏上方，类型自动匹配图标与提示色；内容会随复制进入公众号。</p>' +
+      sw('lp-set-notice', '显示文末提示框', '关闭后不显示，不影响作者栏') +
+      '<label>提示类型</label>' + sel('lp-set-notice-type', O.noticeType) +
+      '<label>提示文字</label><textarea id="lp-set-notice-text" rows="3" placeholder="例如：本文内容仅代表个人观点，仅供参考。"></textarea>' +
+      '</section>' +
+
+      '<section class="lp-set-group"><h4>文末作者栏</h4>' +
+      '<p class="lp-set-tip">左正圆 Emoji 头像 + 右侧文字，颜色跟随正文模板；固定在文章最底部，无阅读时长。</p>' +
+      sw('lp-set-reading-time', '显示文末作者栏', '头像 + 作者名横向一行，固定在正文末尾') +
+      '<label>作者 / 简介（支持换行）</label><textarea id="lp-set-author" rows="3" placeholder="电我 | Markdown 格式轻松转成公众号排版"></textarea>' +
+      '<label>头像 URL（可选，留空用随机 Emoji）</label><input id="lp-set-avatar" type="text" placeholder="留空 = 随机 Emoji 头像" />' +
+      '<div class="lp-set-emoji-row"><button type="button" class="lp-set-btn" data-lp-set-act="rerollEmoji">🎲 换一个 Emoji</button><span id="lp-set-emoji-now" class="lp-set-emoji-now"></span></div>' +
+      '<p class="lp-set-tip">默认随机挑一枚 Emoji 做正圆头像，并自动记住，预览与复制保持一致；点「换一个 Emoji」可重新随机。也可填 http(s) 图床链接用自定义图片，留空或本地路径都用 Emoji。</p>' +
+      '</section>' +
+
+      '<section class="lp-set-group"><h4>模块配色</h4>' +
+      '<label>配色方案</label>' + sel('lp-set-palette', O.palette) +
+      '<p class="lp-set-tip">决定下方摘要框 / 目录条 / 章节条 / 摘录框 / 进度条的颜色。默认独立配色；选「随模板」则跟随上方正文模板。含参考图复刻的「企业朱红」「青春橙」。</p>' +
+      '</section>' +
+
+      '<section class="lp-set-group"><h4>开头导语</h4>' +
+      '<p class="lp-set-tip">文章标题下方的分类副标题与导语摘要框，两部分可分别开关。</p>' +
+      sw('lp-set-meta', '分类副标题', '标题下方的「企业新闻 · 公司动态」') +
+      '<label>副标题文字</label><input id="lp-set-meta-text" type="text" placeholder="例如：企业新闻 · 公司动态" />' +
+      sw('lp-set-abs', '启用导语摘要框', ':::intro 或首段自动变成导语框') +
+      '<label>导语框样式</label>' + sel('lp-set-abstract-style', O.abstractStyle) +
+      sw('lp-set-deco', '导语框 ||| 角饰', '仅「虚线 + 角饰」样式下有效') +
+      '<label>摘要文字（留空自动提取）</label><input id="lp-set-abs-text" type="text" placeholder="留空 = 读取 :::intro 或首段" />' +
+      '</section>' +
+
+      '<section class="lp-set-group"><h4>目录条</h4>' +
+      '<p class="lp-set-tip">把 [TOC] 换成带 01 / 02 编号的章节目录，可单独选择样式。</p>' +
+      sw('lp-set-toc', '全文目录条', '把 [TOC] 换成带 01 / 02 编号的章节目录') +
+      '<label>目录条样式</label>' + sel('lp-set-toc-style', O.tocStyle) +
+      '<button type="button" class="lp-set-link" data-lp-set-act="insertCombo">插入「副标题 + 导语框 + 目录条」组合 →</button>' +
+      '</section>' +
+
+      '<section class="lp-set-group"><h4>章节条</h4>' +
+      '<p class="lp-set-tip">8 种章节条样式始终生效；下方开关只控制是否显示 01 / 02 编号，关闭时仍按所选样式显示章节条。</p>' +
+      sw('lp-set-section', '章节编号条', '开启：章节条显示 01 / 02 编号；关闭：仍按下方样式显示章节条，只是不显示编号') +
+      '<label>章节条样式</label>' + sel('lp-set-section-style', O.sectionStyle) +
+      '</section>' +
+
+      '<section class="lp-set-group"><h4>正文摘录框（金句卡片）</h4>' +
+      '<p class="lp-set-tip">放在正文中间的金句卡片，与上方「开头导语」是两个独立模块，互不冲突、可同时开启。</p>' +
+      sw('lp-set-quote', '启用摘录框', ':::highlight 或 [LP_QUOTE] 变成摘录卡片') +
+      '<label>摘录卡片样式</label>' + sel('lp-set-quote-style', O.quoteStyle) +
+      sw('lp-set-quote-auto', '自动升级 :::highlight', '金句容器自动变成摘录框') +
+      '<button type="button" class="lp-set-link" data-lp-set-act="insertQuote">在光标处插入金句卡片 →</button>' +
+      '</section>' +
+
+      '<section class="lp-set-group"><h4>阅读进度条（跟着章节）</h4>' +
+      '<p class="lp-set-tip">6 种进度条样式可单独选择；进度仍按章节递增，第 N 章点亮 N 段。</p>' +
+      sw('lp-set-progress', '每个章节前插入进度条', '第 N 章显示 LAYER 0N / 0M，亮 N 段，进度随章节推进') +
+      '<label>进度条样式</label>' + sel('lp-set-progress-style', O.progressStyle) +
+      sw('lp-set-progress-label', '显示 LAYER 标签', '进度条上方的章节标记与章节名') +
+      sw('lp-set-progress-top', '顶部全文导览卡片', '额外在文章开头放一张总览卡片（默认关）') +
+      '<button type="button" class="lp-set-link" data-lp-set-act="insertProgress">在光标处插入「阶段进度条」→</button>' +
+      '<p class="lp-set-tip">微信正文不支持脚本，复制出去的是静态卡片；配色取自上面的「模块配色」。</p>' +
+      '</section>' +
+
+      '<section class="lp-set-group"><h4>维护</h4>' +
+      '<button type="button" class="lp-set-btn" data-lp-set-act="reset">恢复默认设置</button>' +
+      '<button type="button" class="lp-set-btn is-danger" data-lp-set-act="clear">清空本地存储</button>' +
+      '<div class="lp-set-note">公众号会把非 mp.weixin.qq.com 的外链自动改写为「文字（URL）」；文章图片需先上传图床，再用 Markdown 引用。清空存储会删除当前文章、自定义片段和全部设置，不可撤销。</div>' +
+      '</section></div>';
+  }
+
+  function syncSettings(panel) {
+    var api = tplAPI(), st = docStore();
+    if (!api || !panel) return;
+    var setVal = function (sel, v) { var e = panel.querySelector(sel); if (e) e.value = v == null ? '' : v; };
+    var setChk = function (sel, v) { var e = panel.querySelector(sel); if (e) e.checked = !!v; };
+    var c = api.config();
+    setVal('#lp-set-template', c.id);
+    setVal('#lp-set-accent', c.accent || api.current().accent);
+    ['density', 'fontSize', 'indent', 'paraAlign', 'titleAlign', 'imageRadius'].forEach(function (k) {
+      panel.querySelectorAll('[data-lp-seg="' + k + '"]').forEach(function (b) {
+        b.classList.toggle('is-active', b.getAttribute('data-lp-value') === c[k]);
+      });
+    });
+    if (st) {
+      setVal('#lp-set-code-theme', st.codeTheme);
+      setVal('#lp-set-author', st.author || '');
+      setVal('#lp-set-avatar', st.avatar || '');
+      setChk('#lp-set-reading-time', st.includeReadingTime);
+    }
+    var pg = progressAPI();
+    if (pg) {
+      var pc = pg.config();
+      setChk('#lp-set-progress-label', pc.label);
+      setVal('#lp-set-progress-style', pc.style);
+    }
+    var bl = blocksAPI();
+    if (bl) {
+      var bc = bl.config();
+      [['lp-set-abs', 'abstract'], ['lp-set-deco', 'deco'], ['lp-set-meta', 'meta'],
+       ['lp-set-toc', 'toc'], ['lp-set-section', 'sectionBar'],
+       ['lp-set-quote', 'quote'], ['lp-set-quote-auto', 'quoteAuto'],
+       ['lp-set-notice', 'notice'], ['lp-set-progress', 'progress'], ['lp-set-progress-top', 'progressTop']].forEach(function (pair) {
+        setChk('#' + pair[0], bc[pair[1]]);
+      });
+      setVal('#lp-set-palette', bc.palette);
+      setVal('#lp-set-abstract-style', bc.abstractStyle);
+      setVal('#lp-set-toc-style', bc.tocStyle);
+      setVal('#lp-set-section-style', bc.sectionStyle);
+      setVal('#lp-set-quote-style', bc.quoteStyle);
+      setVal('#lp-set-notice-type', bc.noticeType);
+      setVal('#lp-set-notice-text', bc.noticeText || '');
+      setVal('#lp-set-meta-text', bc.metaText || '');
+      setVal('#lp-set-abs-text', bc.abstractText || '');
+      var emNow = panel.querySelector('#lp-set-emoji-now');
+      if (emNow && bl.currentEmoji) emNow.textContent = bl.currentEmoji();
+    }
+  }
+
+  function bindSettings(panel) {
+    var api = tplAPI();
+    var BOOL_MAP = {
+      'lp-set-abs': 'abstract', 'lp-set-deco': 'deco', 'lp-set-meta': 'meta',
+      'lp-set-toc': 'toc', 'lp-set-section': 'sectionBar',
+      'lp-set-quote': 'quote', 'lp-set-quote-auto': 'quoteAuto',
+      'lp-set-notice': 'notice', 'lp-set-progress': 'progress', 'lp-set-progress-top': 'progressTop'
+    };
+    var SEL_MAP = {
+      'lp-set-palette': 'palette', 'lp-set-abstract-style': 'abstractStyle',
+      'lp-set-toc-style': 'tocStyle', 'lp-set-section-style': 'sectionStyle',
+      'lp-set-quote-style': 'quoteStyle', 'lp-set-notice-type': 'noticeType'
+    };
+    panel.addEventListener('change', function (e) {
+      var t = e.target, id = t.id, st = docStore(), bl = blocksAPI(), pg = progressAPI();
+      if (id === 'lp-set-template') api.set({ id: t.value });
+      else if (id === 'lp-set-accent') api.set({ accent: t.value });
+      else if (id === 'lp-set-code-theme' && st) st.codeTheme = t.value;
+      else if (id === 'lp-set-author' && st) st.author = t.value;
+      else if (id === 'lp-set-avatar' && st) st.avatar = t.value;
+      else if (id === 'lp-set-reading-time' && st) st.includeReadingTime = t.checked;
+      else if (id === 'lp-set-meta-text' && bl) bl.set({ metaText: t.value });
+      else if (id === 'lp-set-abs-text' && bl) bl.set({ abstractText: t.value });
+      else if (id === 'lp-set-notice-text' && bl) bl.set({ noticeText: t.value });
+      else if (id === 'lp-set-progress-style') {
+        if (pg) pg.set({ style: t.value });
+        if (bl) bl.set({ progressStyle: t.value });
+      }
+      else if (id === 'lp-set-progress-label' && pg) pg.set({ label: t.checked });
+      else if (BOOL_MAP[id] && bl) { var b = {}; b[BOOL_MAP[id]] = t.checked; bl.set(b); }
+      else if (SEL_MAP[id] && bl) { var b2 = {}; b2[SEL_MAP[id]] = t.value; bl.set(b2); }
+      syncSettings(panel);
+      refreshTemplateLabel();
+    });
+    panel.addEventListener('click', function (e) {
+      var s = e.target.closest('[data-lp-seg]');
+      if (s) {
+        var key = s.getAttribute('data-lp-seg'), v = s.getAttribute('data-lp-value');
+        var patch = {}; patch[key] = v; api.set(patch);
+        syncSettings(panel);
+        refreshTemplateLabel();
+        return;
+      }
+      var act = e.target.closest('[data-lp-set-act]');
+      if (!act) return;
+      var a = act.getAttribute('data-lp-set-act'), st = docStore();
+      if (a === 'openTemplates') { openTemplates(); return; }
+      if (a === 'rerollEmoji') {
+        var bl3 = blocksAPI();
+        if (bl3 && bl3.emojiAvatar) {
+          var em = bl3.emojiAvatar(true);
+          var now = panel.querySelector('#lp-set-emoji-now');
+          if (now) now.textContent = em;
+          document.dispatchEvent(new CustomEvent('leping-template-change'));
+          toast('已换一个 Emoji 头像：' + em);
+        }
+        return;
+      }
+      if (a === 'insertProgress') {
+        if (progressAPI()) { insertText('\n' + progressAPI().markerText() + '\n\n'); toast('已插入阶段进度条'); }
+        return;
+      }
+      if (a === 'insertQuote') {
+        insertText('\n[LP_QUOTE:少年强则国强。——梁启超《少年中国说》|Young people need to be different]\n\n');
+        toast('已插入金句卡片');
+        return;
+      }
+      if (a === 'insertCombo') {
+        if (blocksAPI()) { insertText('\n' + blocksAPI().comboText() + '\n'); toast('已插入导语框与目录条组合'); }
+        return;
+      }
+      if (a === 'accentReset') { api.set({ accent: '' }); toast('已恢复模板原色'); }
+      else if (a === 'reset') {
+        if (!confirm('恢复所有排版设置为默认值？文章内容不会丢失。')) return;
+        api.reset();
+        if (progressAPI()) progressAPI().reset();
+        if (blocksAPI()) {
+          blocksAPI().reset();
+          if (blocksAPI().emojiAvatar) blocksAPI().emojiAvatar(true);
+        }
+        if (st) {
+          st.codeTheme = 'github-dark'; st.author = '电我 | Markdown 格式轻松转成公众号排版'; st.avatar = '';
+          st.includeReadingTime = true; st.theme = 'default'; st.fontWeight = 'regular'; st.headingStyle = 'none';
+        }
+        document.dispatchEvent(new CustomEvent('leping-template-change'));
+        toast('已恢复默认设置');
+      } else if (a === 'clear') {
+        if (!confirm('确定清空本地存储吗？\n\n这会删除当前文章、自定义片段和全部设置，不可撤销。')) return;
+        ['dianwo.doc.v1', ['keneng', 'ba.doc.v1'].join(''), 'leping.articleTemplate.v3', 'leping.articleTemplate.v2',
+         'leping.readingProgress.v1', 'leping.articleBlocks.v3', 'leping.articleBlocks.v2', 'leping.articleBlocks.v1',
+         'leping.snippets.v1', 'leping.theme.v1', 'leping.authorEmoji.v1'].forEach(function (k) {
+          try { localStorage.removeItem(k); } catch (err) {}
+        });
+        location.reload();
+        return;
+      }
+      syncSettings(panel);
+      refreshTemplateLabel();
+    });
+  }
+
+  function ensureSettingsPanel() {
+    var aside = document.querySelector('.settings-sidebar');
+    if (!aside) return;
+    var panel = aside.querySelector('.lp-settings-panel');
+    if (!panel) {
+      panel = document.createElement('div');
+      panel.className = 'lp-settings-panel';
+      panel.innerHTML = settingsHTML();
+      aside.appendChild(panel);
+      bindSettings(panel);
+    }
+    // 原设置组件是懒加载的；若 Vue 重绘时移除了我们的面板，自动补回
+    if (!settingsObserver) {
+      settingsObserver = new MutationObserver(function () {
+        var a = document.querySelector('.settings-sidebar');
+        if (!a) return;
+        var p = a.querySelector('.lp-settings-panel');
+        if (!p) {
+          p = document.createElement('div');
+          p.className = 'lp-settings-panel';
+          p.innerHTML = settingsHTML();
+          a.appendChild(p);
+          bindSettings(p);
+        }
+        syncSettings(p);
+      });
+      settingsObserver.observe(aside, { childList: true });
+    }
+    syncSettings(panel);
+  }
+
+  /* ---------- 正文模块 ----------
+   * 摘要框 / 目录条 / 章节条 / 摘录框 / 章节进度条全部写进公众号正文 HTML，
+   * 由 article-blocks.js 与 reading-progress.js 生成并经内联化后一起复制走；
+   * 每一项都能在设置里手动选，编辑器界面不再注入任何浮动进度条。
+   */
+  function progressAPI() { return window.LPReadingProgress; }
+  function blocksAPI() { return window.LPArticleBlocks; }
+
+  document.addEventListener('leping-progress-change', function () {
+    var p = document.querySelector('.lp-settings-panel');
+    if (p) syncSettings(p);
+  });
+
+  /* ---------- 注入界面 ---------- */
+  function injectLogo() {
+    var header = document.querySelector('#app header');
+    if (!header || header.querySelector('.lp-brand-logo')) return;
+    var holder = header.querySelector(':scope > div');
+    if (!holder) return;
+    var mascot = header.querySelector('.mascot');
+    if (mascot) mascot.style.display = 'none';
+    var logo = document.createElement('img');
+    logo.className = 'lp-brand-logo';
+    logo.src = './dianwo-logo.jpg';
+    logo.alt = '电我公众号排版助手';
+    holder.appendChild(logo);
+  }
+
+  function injectHeaderStats() {
+    var header = document.querySelector('#app header');
+    var section = document.querySelector('.editor-pane section');
+    if (!header || !section) return;
+    var stats = document.querySelector('.lp-header-stats');
+    if (!stats) {
+      stats = document.createElement('div');
+      stats.className = 'lp-header-stats';
+      var theme = document.documentElement.getAttribute('data-lp-theme') || 'light';
+      stats.innerHTML =
+        '<span>字数 <b data-lp-stat="chars">0</b></span>' +
+        '<i></i>' +
+        '<span>段落 <b data-lp-stat="paras">0</b></span>' +
+        '<i></i>' +
+        '<span>约 <b data-lp-stat="mins">1</b> 分钟</span>' +
+        '<i></i>' +
+        '<button type="button" class="lp-theme-toggle" data-lp-act="theme" title="切换工具外观明暗">◐ <span data-lp-theme-label>' + (theme === 'dark' ? '暗色' : '浅色') + '</span></button>';
+      bindQuick(stats);
+    }
+    var titleBar = section.querySelector(':scope > div');
+    if (!titleBar) return;
+    var oldCount = titleBar.querySelector(':scope > span.text-xs.text-muted-foreground');
+    if (oldCount) oldCount.style.display = 'none';
+    if (stats.parentElement !== titleBar) titleBar.appendChild(stats);
+  }
+
+  function moveSettingsToPreview() {
+    var header = document.querySelector('#app header');
+    var nav = header && header.querySelector('nav');
+    if (!nav) return;
+    var settings = document.querySelector('button[data-lp-settings]') || header.querySelector('.lucide-settings');
+    if (settings && settings.tagName === 'svg') settings = settings.closest('button');
+    if (settings) {
+      settings.setAttribute('data-lp-settings', '1');
+      if (settings.parentElement !== nav) nav.appendChild(settings);
+    }
+    var theme = document.querySelector('.lp-theme-toggle');
+    if (theme) {
+      var stats = theme.closest('.lp-header-stats');
+      if (theme.parentElement !== nav) nav.appendChild(theme);
+      bindQuick(theme);
+      if (stats) {
+        var dividers = stats.querySelectorAll('i');
+        if (dividers.length) dividers[dividers.length - 1].style.display = 'none';
+      }
+    }
+    var buttons = Array.prototype.slice.call(nav.querySelectorAll('button'));
+    function byLabel(text) {
+      return buttons.filter(function (b) { return (b.textContent || '').trim() === text; })[0] || null;
+    }
+    var order = [settings, byLabel('关于'), byLabel('帮助'), theme].filter(Boolean);
+    var current = buttons.filter(function (b) { return order.indexOf(b) !== -1; });
+    var same = current.length === order.length && current.every(function (b, i) { return b === order[i]; });
+    if (!same) order.forEach(function (b) { nav.appendChild(b); });
+  }
+
+  function bindQuick(bar) {
+    if (bar.dataset.lpBound) return;
+    bar.dataset.lpBound = '1';
+    bar.addEventListener('click', function (e) {
+      var clone = e.target.closest('[data-lp-clone]');
+      if (clone) {
+        var original = bar._lpOriginals && bar._lpOriginals[Number(clone.getAttribute('data-lp-clone'))];
+        if (original) original.click();
+        return;
+      }
+      var btn = e.target.closest('[data-lp-act]');
+      if (!btn) return;
+      var act = btn.getAttribute('data-lp-act');
+      if (act === 'import') ensureFileInput().click();
+      else if (act === 'export') downloadMD();
+      else if (act === 'copy') copyMD();
+      else if (act === 'templates') openTemplates();
+      else if (act === 'tools') openTools();
+      else if (act === 'theme') toggleTheme();
+      else if (act === 'toc') insertText(L('[TOC]', ''));
+      else if (act === 'hr') insertText(L('', '---', ''));
+      else if (act === 'clear') {
+        if (confirm('确定清空当前文章吗？此操作不可撤销。')) { replaceAll(''); toast('已清空'); }
+      }
+    });
+  }
+
+  function toolbarIcon(name) {
+    if (name === 'tools') return '<span class="lp-tool-letter" aria-hidden="true">T</span>';
+    var paths = {
+      import: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14a2 2 0 0 0 2-2v-3"/><path d="M3 16v3a2 2 0 0 0 2 2"/>',
+      export: '<path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 21h14a2 2 0 0 0 2-2v-3"/><path d="M3 16v3a2 2 0 0 0 2 2"/>',
+      copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+      template: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>',
+      snippets: '<path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h8M8 17h5"/>',
+      tools: '<path d="M14.7 6.3a4 4 0 0 0-5-5L12 3.6 9.6 6 7.3 3.7a4 4 0 0 0 5 5L20 16.4 16.4 20 8.3 11.9a4 4 0 0 0-5-5L6 9.4 3.6 12 1.3 9.7a4 4 0 0 0 5 5L13 21.4 18.4 16 10.3 7.9"/>',
+      toc: '<path d="M4 6h16M4 12h12M4 18h8"/><path d="M18 10v8"/><path d="m15 15 3 3 3-3"/>',
+      hr: '<path d="M3 12h18"/><path d="M7 8h10M7 16h10"/>',
+      clear: '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/>'
+    };
+    return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[name] || '') + '</svg>';
+  }
+
+  function quickIconButton(act, label, icon, cls) {
+    return '<button type="button" data-lp-act="' + act + '" class="' + (cls || '') + '" title="' + label + '" aria-label="' + label + '">' + toolbarIcon(icon) + '</button>';
+  }
+
+  function injectQuickBar() {
+    if (document.querySelector('.lp-quickbar')) return;
+    var ep = document.querySelector('.editor-pane section > div');
+    if (!ep) return;
+    var bar = document.createElement('div');
+    bar.className = 'lp-quickbar';
+    bar.setAttribute('role', 'toolbar');
+    bar.setAttribute('aria-label', '文档工具');
+    bar.innerHTML =
+      quickIconButton('import', '导入 Markdown 文件', 'import') +
+      quickIconButton('export', '导出 Markdown 文件', 'export') +
+      quickIconButton('copy', '复制 Markdown 源码', 'copy') +
+      '<span class="lp-quick-sep"></span>' +
+      quickIconButton('templates', '公众号正文模板', 'template', 'lp-primary') +
+      quickIconButton('tools', '文字处理', 'tools') +
+      '<span class="lp-quick-sep"></span>' +
+      quickIconButton('toc', '插入目录', 'toc') +
+      quickIconButton('hr', '插入分隔线', 'hr') +
+      quickIconButton('clear', '清空当前文章', 'clear', 'lp-danger');
+    mergeOriginalTools(bar);
+    ep.insertAdjacentElement('afterend', bar);
+    bindQuick(bar);
+  }
+
+  function mergeOriginalTools(bar) {
+    // 克隆原 Vue 工具栏的图标到统一工具条；隐藏原行，点击克隆按钮时触发原按钮，
+    // 这样保留原有命令与 tooltip 逻辑，不让 Vue 的虚拟 DOM 节点错位。
+    var badges = document.querySelectorAll('.editor-pane [data-slot="badge"]');
+    var basicRow = null, specialRow = null;
+    Array.prototype.forEach.call(badges, function (badge) {
+      var text = (badge.textContent || '').trim();
+      if (text === '基础格式') basicRow = badge.parentElement;
+      if (text === '专有格式') specialRow = badge.parentElement;
+    });
+    if (!specialRow) {
+      var firstSpecial = document.querySelector('.editor-pane button[aria-label="摘要段"]');
+      if (firstSpecial) specialRow = firstSpecial.closest('.border-t.border-border') || firstSpecial.parentElement;
+    }
+    bar._lpOriginals = [];
+    function appendRow(row) {
+      if (!row) return;
+      var buttons = row.querySelectorAll('button');
+      if (!buttons.length) return;
+      bar.insertAdjacentHTML('beforeend', '<span class="lp-quick-sep"></span>');
+      Array.prototype.forEach.call(buttons, function (original) {
+        var svg = original.querySelector('svg');
+        var label = original.getAttribute('aria-label') || original.getAttribute('title') || '格式工具';
+        var clone = document.createElement('button');
+        clone.type = 'button';
+        clone.className = 'lp-merged-tool';
+        clone.title = label;
+        clone.setAttribute('aria-label', label);
+        clone.setAttribute('data-lp-clone', String(bar._lpOriginals.length));
+        if (svg) clone.innerHTML = svg.outerHTML;
+        bar._lpOriginals.push(original);
+        bar.appendChild(clone);
+      });
+      var badge = row.querySelector('[data-slot="badge"]');
+      if (badge) badge.textContent = '';
+      row.style.display = 'none';
+    }
+    appendRow(basicRow);
+    appendRow(specialRow);
+  }
+
+  function injectStatusBar() {
+    if (document.querySelector('.lp-statusbar')) return;
+    var sec = document.querySelector('.editor-pane section');
+    if (!sec) return;
+    var st = document.createElement('div');
+    st.className = 'lp-statusbar';
+    st.innerHTML = '<span>本地离线 · 自动保存 · 正文模板：<b data-lp-template-label>加载中</b></span><span>Markdown 写作 · 公众号成稿</span>';
+    sec.appendChild(st);
+  }
+
+  function injectAll() {
+    injectLogo();
+    injectHeaderStats();
+    moveSettingsToPreview();
+    injectQuickBar();
+    injectStatusBar();
+    ensureSettingsPanel();
+    refreshTemplateLabel();
+    updateStats();
+  }
+
+  document.addEventListener('leping-template-change', function () {
+    refreshTemplateLabel();
+    var p = document.querySelector('.lp-settings-panel');
+    if (p) syncSettings(p);
+    var list = document.querySelector('#lp-tpl-list');
+    if (list && document.querySelector('#lp-tpl-drawer.is-open')) renderTemplates();
+  });
+
+  document.addEventListener('mousedown', function (e) {
+    var btn = e.target.closest('[data-lp-snip], [data-lp-act], [data-lp-clone]');
+    if (!btn) return;
+    var cm = getCM();
+    var sel = window.getSelection();
+    if (cm && sel.rangeCount && cm.contains(sel.anchorNode)) savedRange = sel.getRangeAt(0).cloneRange();
+  }, true);
+
+  function waitFor(selector, cb, timeout) {
+    var start = Date.now();
+    (function check() {
+      var el = document.querySelector(selector);
+      if (el) return cb(el);
+      if (Date.now() - start > (timeout || 12000)) return;
+      setTimeout(check, 100);
+    })();
+  }
+
+  function init() {
+    var saved = 'light';
+    try { saved = localStorage.getItem(THEME_KEY) || 'light'; } catch (e) {}
+    applyTheme(saved === 'dark' ? 'dark' : 'light');
+
+    // 可选深链：?lpTpl=tech&lpDensity=compact，方便直接预览指定正文模板
+    var m = location.search.match(/[?&]lpTpl=([a-z]+)/i);
+    var dm = location.search.match(/[?&]lpDensity=(loose|normal|compact)/i);
+    if (m && tplAPI()) {
+      var patch = { id: m[1].toLowerCase() };
+      if (dm) patch.density = dm[1];
+      tplAPI().set(patch);
+    }
+
+    if (/[?&]lpTplDrawer=1/.test(location.search)) setTimeout(openTemplates, 1600);
+    if (/[?&]lpSettings=1/.test(location.search)) {
+      setTimeout(function () {
+        var b = document.querySelector('[data-lp-settings]') || Array.prototype.find.call(document.querySelectorAll('#app header button'), function (x) {
+          return /设置/.test(x.textContent || '');
+        });
+        if (b) b.click();
+        ensureSettingsPanel();
+      }, 1700);
+    }
+
+    waitFor('.editor-pane section', function () {
+      injectAll();
+      waitFor('.cm-content', function (cm) {
+        var mo = new MutationObserver(function () { scheduleStats(); syncLiveStructure(); });
+        mo.observe(cm, { childList: true, subtree: true, characterData: true });
+        updateStats();
+      });
+      var appMo = new MutationObserver(function () { injectAll(); });
+      var app = document.querySelector('#app');
+      if (app) appMo.observe(app, { childList: true });
+    });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/x-icon" href="./favicon.ico" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#fafafa" />
+    <title>电我公众号排版助手</title>
+    <meta name="description" content="电我公众号排版助手：把 Markdown 格式转成公众号排版。">
+    <meta name="keywords" content="Markdown,微信公众号,排版器,乐平">
+
+    <!-- Inline 早绑 html / body 背景：iOS Safari 在首屏渲染那一刻
+         sniff 页面顶部颜色来决定灵动岛 / URL 栏的 chrome 色并缓存。
+         如果靠 style.css（main.js 加载后才生效）来设背景，首屏时
+         iOS 已经记下了浏览器默认 fallback 色；之后 Dialog 打开 →
+         body styles 改 → iOS 重新 sniff → 看到现在的 #fafafa → 从
+         旧缓存色切到新色，就是用户看到的"瞬间变黑再变白"。
+         在 head 里 inline 设置确保首屏就是 #fafafa，没有 fallback
+         窗口期。 -->
+    <style>
+      html, body { margin: 0; padding: 0; background: #f5f7fa; }
+    </style>
+
+    <!-- Open Graph / social cards -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="电我公众号排版助手" />
+    <meta property="og:description" content="Markdown 格式轻松转成公众号排版" />
+    <meta property="og:image" content="./favicon-96x96.png" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="电我公众号排版助手" />
+    <meta name="twitter:description" content="Markdown 格式轻松转成公众号排版" />
+    <meta name="twitter:image" content="./favicon-96x96.png" />
+
+    <!-- 旧版本地文档存档迁移：保留用户已写内容 -->
+    <script>
+      try {
+        var nextKey = 'dianwo.doc.v1';
+        var previousKey = ['keneng', 'ba.doc.v1'].join('');
+        if (!localStorage.getItem(nextKey) && localStorage.getItem(previousKey)) {
+          localStorage.setItem(nextKey, localStorage.getItem(previousKey));
+        }
+        // 旧默认作者 / 头像升级为当前默认值；用户手动改过的值保持不变。
+        var saved = localStorage.getItem(nextKey);
+        if (saved) {
+          var doc = JSON.parse(saved);
+          var changed = false;
+          if (doc.author === '乐平' || doc.author === '电我') {
+            doc.author = '电我 | Markdown 格式轻松转成公众号排版'; changed = true;
+          }
+          if (doc.avatar === '/leping-avatar.svg' || doc.avatar === '/dianwo-logo.jpg' || doc.avatar === 'lp:logo') {
+            doc.avatar = ''; changed = true;
+          }
+          if (changed) localStorage.setItem(nextKey, JSON.stringify(doc));
+        }
+      } catch (e) {}
+    </script>
+
+    <!-- 本地副本：已移除 Google Analytics 与 Cloudflare 统计脚本 -->
+    <script src="./article-templates.js"></script>
+    <script src="./reading-progress.js"></script>
+    <script src="./article-blocks.js"></script>
+    <script type="module" crossorigin src="./assets/index-CVVoWOIe.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-BYbx6iT9.js">
+    <link rel="modulepreload" crossorigin href="./assets/vendor-codemirror-D5tfoTE2.js">
+    <link rel="modulepreload" crossorigin href="./assets/vendor-markdown-CdS2XUnK.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-BnUlO_E6.css">
+    <link rel="stylesheet" href="./brand.css">
+    <script src="./brand.js" defer></script>
+  </head>
+  <body>
+    <!-- vaul-drawer-wrapper 属性：vaul-vue 在 shouldScaleBackground=true
+         时会找带这个属性的元素来做 scale 动画的载体；找不到就会在 body
+         上做 transform，可能引起一连串布局怪问题（fixed 元素参考系错
+         位、html 背景闪现等）。即便我们当前用 Sheet 不是 Drawer，留这
+         个属性是给未来用 Drawer 的组件做防线。 -->
+    <div id="app" vaul-drawer-wrapper></div>
+</body>
+</html>
