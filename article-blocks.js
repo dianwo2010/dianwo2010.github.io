@@ -390,50 +390,40 @@
       var valign = av === 'baseline' ? 'baseline' : (av === 'flex-end' ? 'bottom' : 'middle');
       var justify = /justify-content\s*:\s*space-between/i.test(st);
 
-      var tbl = doc.createElement('table');
-      tbl.setAttribute('cellpadding', '0');
-      tbl.setAttribute('cellspacing', '0');
-      tbl.setAttribute('class', box.getAttribute('class') || '');
+      // 公众号编辑器会把粘贴的 <table> 所有列强制均分（忽略内联 width），
+      // 宽屏下目录标题被挤成两行、章节条 / 提示框出现大片空白。
+      // 因此横排统一改写为 inline-block：固定元素保留原生宽度，弹性列给大百分比。
       var base = cleanFlexStr(st);
-      // 主程序对 <table> 有通用规则（width:100% + margin:1.4em 8px），
-      // 「100% 宽 + 左右 margin / padding」会撑出容器、冒出横向滚动条。
-      // 统一把左右 margin 归零，只保留上下间距，并让 padding 计入宽度。
-      var mM = /(?:^|;)\s*margin\s*:\s*([^;]+)/i.exec(base);
-      var marginDecl = ' margin: 0;';
-      if (mM) {
-        var mp = mM[1].trim().split(/\s+/);
-        var mt = mp[0], mb = mp.length >= 3 ? mp[2] : mp[0];
-        marginDecl = ' margin: ' + mt + ' 0 ' + mb + ' 0;';
-      }
-      base = base.replace(/\s*margin(?:-(?:left|right|top|bottom))?\s*:\s*[^;]+;?/gi, ' ');
-      tbl.setAttribute('style', (base ? base + '; ' : '') +
-        'border-collapse: collapse; border: 0; box-sizing: border-box;' + marginDecl);
-      var tbody = doc.createElement('tbody'), tr = doc.createElement('tr');
+      var growFlags = children.map(function (ch) { return /flex\s*:\s*1/i.test(ch.getAttribute('style') || ''); });
+      var growCount = growFlags.filter(Boolean).length;
+      var fixedCount = children.length - growCount;
+      var flexPct = fixedCount >= 2 ? 76 : (fixedCount === 1 ? 86 : 96);
+      if (gap) flexPct -= Math.min(8, Math.round(gap / 3));
+      if (flexPct < 50) flexPct = 50;
+      // font-size:0 消除 inline-block 之间的空白间隙；子元素各自恢复字号。
+      box.setAttribute('style', base + ' font-size: 0; line-height: 1.5;');
+      var usedGrow = 0;
       children.forEach(function (ch, ci) {
         var cs = ch.getAttribute('style') || '';
         var cleaned = cleanFlexStr(cs);
-        var grow = /flex\s*:\s*1/i.test(cs);
-        // 等分色块 / 连接线原来靠 flex:1 撑宽并带 margin-right，
-        // 改成表格列后必须去掉横向 margin，否则内容撑出容器出现滚动条。
-        if (grow) cleaned = cleaned.replace(/margin(?:-(?:left|right|top|bottom))?\s*:\s*[^;]*;?/gi, '');
-        var chStyle = cleaned + (grow ? ' width: 100%;' : '') +
-          ' display: inline-block; vertical-align: ' + valign + ';';
-        ch.setAttribute('style', chStyle);
-        // 主程序会给所有 <table>/<td> 内联通用表格样式（padding + 灰色边框），
-        // 不覆盖的话目录项、进度条会变成一格一格的方框。
-        var tdStyle = 'padding: 0; border: 0; color: inherit; font-size: inherit; ' +
-          'text-align: inherit; vertical-align: ' + valign + ';';
-        if (grow || children.length === 1) tdStyle += ' width: 100%;';
-        if (justify && ci === children.length - 1) tdStyle += ' width: 100%; text-align: right;';
-        if (gap && ci < children.length - 1) tdStyle += ' padding-right: ' + Math.round(gap / 2) + 'px;';
-        if (gap && ci > 0) tdStyle += ' padding-left: ' + Math.round(gap / 2) + 'px;';
-        var td = doc.createElement('td');
-        td.setAttribute('style', tdStyle);
-        td.appendChild(ch);
-        tr.appendChild(td);
+        var w = '';
+        if (justify && ci === children.length - 1 && children.length > 1) {
+          w = ' margin-left: 68%;';
+        } else if (growFlags[ci]) {
+          usedGrow++;
+          var share = growCount > 1 ? Math.floor(flexPct / growCount) : flexPct;
+          w = ' width: ' + share + '%;';
+        } else {
+          // 固定列：已有明确 width 的保留（如圆形编号 34px），其余由内容撑开。
+          var px = /(?:^|;)\s*width\s*:\s*(\d+(?:\.\d+)?)px/i.exec(cs);
+          if (px) w = ' width: ' + px[1] + 'px;';
+        }
+        cleaned = cleaned.replace(/\s*margin(?:-(?:left|right|top|bottom))?\s*:\s*[^;]+;?/gi, ' ');
+        var fsM = /font-size\s*:\s*([^;]+)/i.exec(cleaned);
+        if (!fsM) cleaned += ' font-size: 14px;';
+        ch.setAttribute('style', cleaned.replace(/\s{2,}/g, ' ').trim() +
+          '; display: inline-block; vertical-align: ' + valign + ';' + w);
       });
-      tbody.appendChild(tr); tbl.appendChild(tbody);
-      box.parentNode.replaceChild(tbl, box);
     }
     // 兜底：任何残留的 flex 声明都从 inline style 里抹掉。
     Array.prototype.slice.call(root.querySelectorAll('[style]')).forEach(function (e) {
@@ -711,17 +701,17 @@
     // 公众号会清掉 calc，导致文字换行错位。表格列宽由浏览器自动分配，最稳。
     return '<section class="lp-notice-box" data-lp-notice="' + esc(c.noticeType) + '" style="margin: 0 8px 18px; padding: 12px 14px; ' +
       'background: ' + t.bg + '; border-left: 3px solid ' + t.color + '; border-radius: 3px; ' +
-      'box-sizing: border-box;">' +
-      '<table cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse; border: 0; box-sizing: border-box; margin: 0;"><tbody><tr>' +
-      '<td style="width: 31px; vertical-align: top; padding: 0; border: 0; color: inherit; font-size: inherit; text-align: inherit;">' +
+      'font-size: 0; line-height: 1.5; box-sizing: border-box;">' +
+      // 公众号编辑器会均分 <table> 的列，宽屏下图标与文字中间出现大片空白；
+      // 改 inline-block：图标固定 22px，文字占 88%。
+      '<span style="display: inline-block; width: 22px; vertical-align: top; font-size: 0;">' +
       '<span style="display: inline-block; width: 22px; height: 22px; border-radius: 50%; ' +
       'background: ' + t.color + '; color: #fff; font-family: Georgia, serif; font-size: 14px; font-weight: 700; ' +
-      'line-height: 22px; text-align: center;">' + t.icon + '</span></td>' +
-      '<td style="vertical-align: top; padding: 0; border: 0; color: inherit; font-size: inherit; text-align: inherit;">' +
+      'line-height: 22px; text-align: center;">' + t.icon + '</span></span>' +
+      '<span style="display: inline-block; width: 88%; vertical-align: top; font-size: 0; padding-left: 8px; box-sizing: border-box;">' +
       '<span style="display: block; color: ' + t.color + '; font-family: ' + font + '; ' +
       'font-size: 13px; font-weight: 500; line-height: 1.75; text-align: left; ' +
-      'white-space: pre-wrap; word-break: break-word;">' + esc(text) + '</span></td>' +
-      '</tr></tbody></table></section>';
+      'white-space: pre-wrap; word-break: break-word;">' + esc(text) + '</span></span></section>';
   }
 
   /** 随机 Emoji 头像：首次随机挑一枚并记住，之后沿用；force=true 重新随机 */
@@ -783,11 +773,9 @@
     // 头像 + 文字同样改写成 table 两列，避免 inline-block + calc 在公众号里失效。
     return noticeBar() + '<section class="lp-author-bar" style="margin: ' + (hasNotice ? '0' : '2.4em') + ' 8px 0.8em; ' +
       'padding: 18px 0; border-top: 1px solid ' + p.border + '; ' +
-      'border-bottom: 1px solid ' + p.border + '; box-sizing: border-box;">' +
-      '<table cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse; border: 0; box-sizing: border-box; margin: 0;"><tbody><tr>' +
-      '<td style="width: 72px; vertical-align: middle; padding: 0; border: 0; color: inherit; font-size: inherit; text-align: inherit;">' + avatar + '</td>' +
-      '<td style="vertical-align: middle; padding: 0 0 0 16px; border: 0; color: inherit; font-size: inherit; text-align: left;">' + label + '</td>' +
-      '</tr></tbody></table></section>';
+      'border-bottom: 1px solid ' + p.border + '; font-size: 0; line-height: 1.5; box-sizing: border-box;">' +
+      '<span style="display: inline-block; width: 72px; vertical-align: middle; font-size: 0;">' + avatar + '</span>' +
+      '<span style="display: inline-block; width: 80%; vertical-align: middle; font-size: 0; padding-left: 16px; box-sizing: border-box;">' + label + '</span></section>';
   }
 
   /** 供 article-templates.js 的 css() 追加，进入复制 HTML */
