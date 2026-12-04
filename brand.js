@@ -1165,7 +1165,7 @@
     waitFor('.editor-pane section', function () {
       injectAll();
       waitFor('.cm-content', function (cm) {
-        var mo = new MutationObserver(function () { scheduleStats(); syncLiveStructure(); });
+        var mo = new MutationObserver(function () { scheduleStats(); });
         mo.observe(cm, { childList: true, subtree: true, characterData: true });
         updateStats();
       });
