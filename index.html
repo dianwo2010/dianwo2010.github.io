@@ -73,22 +73,19 @@
 
 想先看看成品，可以读这篇[参考文章](https://mp.weixin.qq.com/s/s2n2qUN_87D6dGUq5V-JPA)，再把左边的示例文字换成自己的。
 
-![一张示例图片](./light.jpg)
+![一张示例图片](https://mmbiz.qpic.cn/mmbiz_jpg/3LmoKQibUQSc2BSSgsL0pwjMr5alibJ3jwLr5uC9n9rQlTjaD30XEkkhxqT3Ea1gibCxiczia8AHRlD6eLfiacyoFPFp5PczeWExslWpIWIetom8w/640?wx_fmt=jpeg&from=appmsg&watermark=1&tp=webp&wxfrom=5&wx_lazy=1&retryload=1#imgIndex=0)
 
 ## 开始写吧
 
 把这些示例删掉，写下第一段。剩下的，交给电我。
 </script>
 
-    <!-- 旧版本地文档存档迁移：保留用户已写内容 -->
+    <!-- 本地存档升级：保留用户已写内容 -->
     <script>
       try {
         var nextKey = 'dianwo.doc.v1';
-        var previousKey = ['keneng', 'ba.doc.v1'].join('');
-        if (!localStorage.getItem(nextKey) && localStorage.getItem(previousKey)) {
-          localStorage.setItem(nextKey, localStorage.getItem(previousKey));
-        }
         var defaultMd = (document.getElementById('dianwo-default-md')?.textContent || '').trim();
+        var imgLine = (defaultMd.match(/!\[[^\]]*\]\((https:[^)]*)\)/) || [''])[0];
         // 旧默认作者 / 头像升级为当前默认值；用户手动改过的值保持不变。
         var saved = localStorage.getItem(nextKey);
         if (saved) {
@@ -108,6 +105,13 @@
               md.indexOf('K3mjmkLye79Khem18QHORw') !== -1) {
             doc.markdown = defaultMd; changed = true;
           }
+          // 旧存档里残留的本地示例图片引用，统一换成示例正文中的在线图片。
+          if (imgLine && typeof doc.markdown === 'string' &&
+              doc.markdown.indexOf('![一张示例图片](') !== -1 &&
+              doc.markdown.indexOf(imgLine) === -1) {
+            doc.markdown = doc.markdown.replace(/!\[一张示例图片\]\(\.\/[^)]*\)/g, imgLine);
+            changed = true;
+          }
           if (changed) localStorage.setItem(nextKey, JSON.stringify(doc));
         }
       } catch (e) {}
@@ -117,13 +121,13 @@
     <script src="./article-templates.js"></script>
     <script src="./reading-progress.js"></script>
     <script src="./article-blocks.js"></script>
-    <script type="module" crossorigin src="./assets/index-CVVoWOIe.js?v=20261204b"></script>
+    <script type="module" crossorigin src="./assets/index-CVVoWOIe.js?v=20261204c"></script>
     <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-BYbx6iT9.js">
     <link rel="modulepreload" crossorigin href="./assets/vendor-codemirror-D5tfoTE2.js">
     <link rel="modulepreload" crossorigin href="./assets/vendor-markdown-CdS2XUnK.js">
     <link rel="stylesheet" crossorigin href="./assets/index-BnUlO_E6.css">
     <link rel="stylesheet" href="./brand.css">
-    <script src="./brand.js" defer></script>
+    <script src="./brand.js?v=20261204c" defer></script>
   </head>
   <body>
     <!-- vaul-drawer-wrapper 属性：vaul-vue 在 shouldScaleBackground=true
