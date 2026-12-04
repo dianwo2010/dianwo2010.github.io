@@ -684,8 +684,9 @@
       '</section>' +
 
       '<section class="lp-set-group"><h4>章节条</h4>' +
-      '<p class="lp-set-tip">8 种章节条样式始终生效；下方开关只控制是否显示 01 / 02 编号，关闭时仍按所选样式显示章节条。</p>' +
+      '<p class="lp-set-tip">8 种章节条样式始终生效；「章节编号条」只控制章节条上的 01 / 02 编号，关闭时仍按所选样式显示章节条。</p>' +
       sw('lp-set-section', '章节编号条', '开启：章节条显示 01 / 02 编号；关闭：仍按下方样式显示章节条，只是不显示编号') +
+      sw('lp-set-hide-number', '关闭序号', '一次性隐藏章节条、目录条、进度条里的 01 / 02、LAYER 02 / 05、第 02 / 05 章等章节序号；版式与进度图形照常保留') +
       '<label>章节条样式</label>' + sel('lp-set-section-style', O.sectionStyle) +
       '</section>' +
 
@@ -743,7 +744,7 @@
     if (bl) {
       var bc = bl.config();
       [['lp-set-abs', 'abstract'], ['lp-set-deco', 'deco'], ['lp-set-meta', 'meta'],
-       ['lp-set-toc', 'toc'], ['lp-set-section', 'sectionBar'],
+       ['lp-set-toc', 'toc'], ['lp-set-section', 'sectionBar'], ['lp-set-hide-number', 'hideNumber'],
        ['lp-set-quote', 'quote'], ['lp-set-quote-auto', 'quoteAuto'],
        ['lp-set-notice', 'notice'], ['lp-set-progress', 'progress'], ['lp-set-progress-top', 'progressTop']].forEach(function (pair) {
         setChk('#' + pair[0], bc[pair[1]]);
@@ -766,7 +767,7 @@
     var api = tplAPI();
     var BOOL_MAP = {
       'lp-set-abs': 'abstract', 'lp-set-deco': 'deco', 'lp-set-meta': 'meta',
-      'lp-set-toc': 'toc', 'lp-set-section': 'sectionBar',
+      'lp-set-toc': 'toc', 'lp-set-section': 'sectionBar', 'lp-set-hide-number': 'hideNumber',
       'lp-set-quote': 'quote', 'lp-set-quote-auto': 'quoteAuto',
       'lp-set-notice': 'notice', 'lp-set-progress': 'progress', 'lp-set-progress-top': 'progressTop'
     };

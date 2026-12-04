@@ -192,16 +192,23 @@
   }
 
   /** 每章一条：LAYER 0N / 0M，第 N 章亮 N 段 —— 进度跟着章节走 */
-  function chapterHTML(idx, total, title, style) {
+  function chapterHTML(idx, total, title, style, hideNumber) {
     var c = config(), p = palette();
     var n = Math.max(1, total);          // 段数 = 章节数，进度与 LAYER 分母一致
     var done = Math.min(n, Math.max(1, idx));
     var pct = Math.round(idx / total * 100);
-    var label = c.label
-      ? '<section class="lp-pg-label" style="' + labelStyle(p) + '">LAYER ' + pad(idx) + ' / ' + pad(total) +
-        ' · <span class="lp-pg-muted" style="' + mutedStyle(p) + '">' + esc(title || '') + '</span></section>'
-      : '';
-    var note = '第 ' + pad(idx) + ' / ' + pad(total) + ' 章 · 已读 ' + pct + '%' +
+    var noNum = hideNumber === true;     // 设置里的「关闭序号」
+    var label;
+    if (!c.label) label = '';
+    else if (noNum) {
+      label = '<section class="lp-pg-label" style="' + labelStyle(p) + '">' +
+        '<span class="lp-pg-muted" style="' + mutedStyle(p) + '">' + esc(title || '章节') + '</span></section>';
+    } else {
+      label = '<section class="lp-pg-label" style="' + labelStyle(p) + '">LAYER ' + pad(idx) + ' / ' + pad(total) +
+        ' · <span class="lp-pg-muted" style="' + mutedStyle(p) + '">' + esc(title || '') + '</span></section>';
+    }
+    // 百分比与剩余章数属于进度数据，不是章节序号，关闭序号时仍保留。
+    var note = (noNum ? '' : '第 ' + pad(idx) + ' / ' + pad(total) + ' 章 · ') + '已读 ' + pct + '%' +
       (idx < total ? ' · 还剩 ' + (total - idx) + ' 章' : ' · 全文完');
     return '<section class="lp-progress" data-lp-chapter="' + idx + '" style="' + cardStyle() + '">' +
       label +
@@ -211,16 +218,19 @@
   }
 
   /** 顶部「全文导览」卡片（可选，默认不插） */
-  function articleHTML(md) {
+  function articleHTML(md, hideNumber) {
     var c = config(), p = palette();
     var chs = chapters(md);
     var n = Math.max(1, Math.min(12, chs.length || 4));
     var done = Math.max(1, n - 1);
+    var noNum = hideNumber === true;
     var label = c.label
-      ? '<section class="lp-pg-label" style="' + labelStyle(p) + '">LAYER ' + pad(1) + ' / ' + pad(n) +
-        ' · <span class="lp-pg-muted" style="' + mutedStyle(p) + '">全文导览</span></section>'
+      ? '<section class="lp-pg-label" style="' + labelStyle(p) + '">' +
+        (noNum ? '' : 'LAYER ' + pad(1) + ' / ' + pad(n) + ' · ') +
+        '<span class="lp-pg-muted" style="' + mutedStyle(p) + '">全文导览</span></section>'
       : '';
-    var title = '<section class="lp-pg-title" style="margin: 9px 0 0; color: ' + p.ink + '; font-family: ' + p.font + '; font-size: 20px; font-weight: 700; line-height: 1.45; text-align: left;">共 ' + n + ' 个章节，跟着进度读下去</section>';
+    var title = '<section class="lp-pg-title" style="margin: 9px 0 0; color: ' + p.ink + '; font-family: ' + p.font + '; font-size: 20px; font-weight: 700; line-height: 1.45; text-align: left;">' +
+      (noNum ? '跟着进度读下去' : '共 ' + n + ' 个章节，跟着进度读下去') + '</section>';
     return '<section class="lp-progress" data-lp-progress="article" style="' + cardStyle() + '">' +
       label + title + bar(n, done, c.style, p) +
       '<section class="lp-pg-note" style="' + noteStyle(p) + '">全文约 ' + wordCount(md).toLocaleString() +

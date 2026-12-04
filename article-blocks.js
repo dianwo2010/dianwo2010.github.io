@@ -21,7 +21,7 @@
     meta: true, metaText: '',
     abstract: true, abstractStyle: 'dash', abstractText: '', deco: true,
     toc: true, tocStyle: 'card',
-    sectionBar: true, sectionStyle: 'block',
+    sectionBar: true, sectionStyle: 'block', hideNumber: false,
     quote: true, quoteStyle: 'card', quoteAuto: true,
     notice: true, noticeType: 'declaration', noticeText: '本文内容仅代表个人观点，仅供参考。',
     progress: true, progressStyle: 'segmented', progressTop: false
@@ -62,7 +62,7 @@
       }
       var saved = JSON.parse(raw || '{}');
       if (saved && typeof saved === 'object') {
-        ['meta', 'abstract', 'deco', 'toc', 'sectionBar', 'quote', 'quoteAuto', 'notice', 'progress', 'progressTop'].forEach(function (f) {
+        ['meta', 'abstract', 'deco', 'toc', 'sectionBar', 'hideNumber', 'quote', 'quoteAuto', 'notice', 'progress', 'progressTop'].forEach(function (f) {
           if (typeof saved[f] === 'boolean') out[f] = saved[f];
         });
         ['metaText', 'abstractText', 'noticeText'].forEach(function (f) {
@@ -386,7 +386,7 @@
       var last = i === chs.length - 1;
       var extra = last ? 'border-bottom: 0; padding-bottom: 0;' : '';
       return el(S, '.lp-toc-item', 'section', 'lp-toc-item',
-        el(S, '.lp-toc-no', 'span', 'lp-toc-no', pad(i + 1)) +
+        (c.hideNumber ? '' : el(S, '.lp-toc-no', 'span', 'lp-toc-no', pad(i + 1))) +
         el(S, '.lp-toc-text', 'span', 'lp-toc-text', esc(t)) +
         el(S, '.lp-toc-dots', 'span', 'lp-toc-dots', '···'), extra);
     }).join('');
@@ -554,7 +554,7 @@
     // 6) 顶部总览进度卡片（可选，默认关）
     if (c.progressTop && typeof window.LPReadingProgress !== 'undefined' &&
         typeof window.LPReadingProgress.articleHTML === 'function') {
-      var topCard = window.LPReadingProgress.articleHTML(md);
+      var topCard = window.LPReadingProgress.articleHTML(md, c.hideNumber);
       if (topCard) {
         var at = html.indexOf('class="lp-toc"');
         if (at < 0) at = html.indexOf('class="lp-sec');
@@ -573,11 +573,12 @@
       var out = '';
       if (c.progress && total >= 1 && typeof window.LPReadingProgress !== 'undefined' &&
           typeof window.LPReadingProgress.chapterHTML === 'function') {
-        out += window.LPReadingProgress.chapterHTML(idx, total, title, pgStyle);
+        out += window.LPReadingProgress.chapterHTML(idx, total, title, pgStyle, c.hideNumber);
       }
-      // 章节条样式始终生效；sectionBar 只控制是否显示 01 / 02 编号。
+      // 章节条样式始终生效；sectionBar 只控制章节条上的 01 / 02 编号，
+      // hideNumber（设置里的「关闭序号」）再统一关掉目录条、进度条的章节序号。
       // 旧行为：开关一关就保留原 H2（主 JS 的统一标题块），导致下方样式选择完全失效。
-      out += title ? sectionHTML(pad(idx), title, c, S, c.sectionBar) : m;
+      out += title ? sectionHTML(pad(idx), title, c, S, c.sectionBar && !c.hideNumber) : m;
       return out;
     });
 
