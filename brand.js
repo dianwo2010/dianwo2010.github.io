@@ -878,7 +878,7 @@
         toast('已恢复默认设置');
       } else if (a === 'clear') {
         if (!confirm('确定清空本地存储吗？\n\n这会删除当前文章、自定义片段和全部设置，不可撤销。')) return;
-        ['dianwo.doc.v1', ['keneng', 'ba.doc.v1'].join(''), 'leping.articleTemplate.v3', 'leping.articleTemplate.v2',
+        ['dianwo.doc.v1', 'leping.articleTemplate.v3', 'leping.articleTemplate.v2',
          'leping.readingProgress.v1', 'leping.articleBlocks.v3', 'leping.articleBlocks.v2', 'leping.articleBlocks.v1',
          'leping.snippets.v1', 'leping.theme.v1', 'leping.authorEmoji.v1'].forEach(function (k) {
           try { localStorage.removeItem(k); } catch (err) {}
