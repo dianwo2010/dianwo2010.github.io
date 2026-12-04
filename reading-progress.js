@@ -292,7 +292,15 @@
       '.wechat-markdown-root .lp-progress .lp-pg-cell { flex: 1; height: 16px; border: 1px solid ' + p.border + '; border-radius: 2px; background-color: transparent; }',
       '.wechat-markdown-root .lp-progress .lp-pg-cell.is-done { border-color: ' + p.accent + '; background-color: ' + p.accent + '; background-image: ' + p.grad + '; }',
       '.wechat-markdown-root .lp-progress .lp-pg-note { margin: 0; color: ' + p.muted + '; font-size: 12px; font-weight: 400; line-height: 1.6; text-align: left; }'
-    ].join('\n');
+    ].join('\n')
+      // 复制进公众号前清掉 flex 声明：正文横排已统一改写成 table，
+      // 残留的 flex 规则会被 juice 重新内联，导致微信里再次错位。
+      .replace(/display\s*:\s*flex\s*;?/gi, '')
+      .replace(/align-items\s*:[^;}]*;?/gi, '')
+      .replace(/justify-content\s*:[^;}]*;?/gi, '')
+      .replace(/flex-shrink\s*:[^;}]*;?/gi, '')
+      .replace(/flex\s*:\s*1\s*;?/gi, '')
+      .replace(/gap\s*:[^;}]*;?/gi, '');
   }
 
   window.LPReadingProgress = {
