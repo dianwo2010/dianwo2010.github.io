@@ -58,6 +58,11 @@
   function getCM() { return document.querySelector('.cm-content'); }
 
   function getMarkdown() {
+    // CodeMirror 只渲染视口内的 .cm-line，直接读 DOM 只能拿到「当前屏幕上那几行」，
+    // 滚动或语法高亮重绘时内容会变，导致字数/段落忽大忽小，导出与文字处理也会丢内容。
+    // 应用状态里的 markdown 才是完整且权威的文档。
+    var st = window.LPDocStore;
+    if (st && typeof st.markdown === 'string') return st.markdown;
     var cm = getCM();
     if (!cm) return '';
     var lines = cm.querySelectorAll('.cm-line');
@@ -116,26 +121,48 @@
   }
 
   function computeStats(md) {
+    // 字数：去掉 Markdown 语法标记与模块占位符后统计正文可见文字。
+    // 中文按字、英文单词 / 数字串按 1 计（常见中文写作工具口径），标点不计。
     var plain = md
-      .replace(/```[\s\S]*?```/g, '')
-      .replace(/`[^`]*`/g, '')
+      .replace(/\[LP_[A-Z_]+:[^\]]*\]/g, '')
+      .replace(/\[TOC\]/gi, '')
+      .replace(/^:::\s*[A-Za-z]*\s*$/gm, '')
+      .replace(/^```[^\n]*$/gm, '')          // 只去围栏行，代码正文仍算字数
       .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
       .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
       .replace(/^\s{0,3}#{1,6}\s*/gm, '')
-      .replace(/^\s{0,3}[-*>]\s+/gm, '')
-      .replace(/[~_=+|\[\]()]/g, '');
-    var cn = (plain.match(/[\u4e00-\u9fff]/g) || []).length;
+      .replace(/^\s{0,3}>\s?/gm, '')
+      .replace(/^\s{0,3}[-*+]\s+/gm, '')
+      .replace(/^\s{0,3}\d+\.\s+/gm, '')
+      .replace(/[`~_=+*#|\[\]()]/g, '');
+    var cn = (plain.match(/[\u3400-\u9fff]/g) || []).length;
     var en = (plain.match(/[A-Za-z0-9]+/g) || []).length;
     var chars = cn + en;
-    var paras = md.split(/\n\s*\n/).filter(function (p) { return p.trim(); }).length;
+
+    // 段落：按空行分块，只数正文自然段；标题、代码块、占位符、表格、分隔线不算段落。
+    var paraSrc = md
+      .replace(/```[\s\S]*?```/g, '')
+      .replace(/\[LP_[A-Z_]+:[^\]]*\]/g, '')
+      .replace(/\[TOC\]/gi, '')
+      .replace(/^:::\s*[A-Za-z]*\s*$/gm, '')
+      .replace(/^\s{0,3}\|[\s:|-]+\|\s*$/gm, '');
+    var paras = paraSrc.split(/\n\s*\n/).filter(function (b) {
+      var t = b.trim();
+      if (!t) return false;
+      if (/^#{1,6}\s/.test(t)) return false;
+      if (/^[-*_]{3,}$/.test(t)) return false;
+      if (/^\|[\s\S]*\|$/.test(t)) return false;
+      return true;
+    }).length;
+
     return { chars: chars, paras: paras, mins: Math.max(1, Math.ceil(chars / 350)) };
   }
 
   function updateStats() {
     var s = computeStats(getMarkdown());
     document.querySelectorAll('[data-lp-stat]').forEach(function (el) {
-      el.setAttribute('data-lp-stat', el.getAttribute('data-lp-stat'));
-      el.textContent = s[el.getAttribute('data-lp-stat')];
+      var k = el.getAttribute('data-lp-stat');
+      if (s[k] != null) el.textContent = s[k];
     });
   }
 
@@ -1165,10 +1192,15 @@
 
     waitFor('.editor-pane section', function () {
       injectAll();
-      waitFor('.cm-content', function (cm) {
-        var mo = new MutationObserver(function () { scheduleStats(); });
-        mo.observe(cm, { childList: true, subtree: true, characterData: true });
+      waitFor('.cm-content', function () {
         updateStats();
+        // 统计只跟随完整文档内容变化：监听 .cm-content 的 DOM 会被视口虚拟化与
+        // 语法高亮重绘反复触发，数字就会在没改内容时自己跳动。
+        var lastMd = getMarkdown();
+        setInterval(function () {
+          var md = getMarkdown();
+          if (md !== lastMd) { lastMd = md; scheduleStats(); }
+        }, 300);
       });
       var appMo = new MutationObserver(function () { injectAll(); });
       var app = document.querySelector('#app');
