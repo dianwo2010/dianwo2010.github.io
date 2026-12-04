@@ -149,7 +149,9 @@
   }
 
   function computeStats() {
-    var root = statRoot(articleHTML());
+    var html = articleHTML();
+    if (!html) return null;               // 成品正文还没生成，先不覆盖占位符
+    var root = statRoot(html);
     if (!root) return null;
 
     // 字数：成品正文里所有可见文字。中文按字，英文单词 / 数字串按 1 计，标点不计。
@@ -982,11 +984,11 @@
       stats.className = 'lp-header-stats';
       var theme = document.documentElement.getAttribute('data-lp-theme') || 'light';
       stats.innerHTML =
-        '<span>字数 <b data-lp-stat="chars">0</b></span>' +
+        '<span>字数 <b data-lp-stat="chars">—</b></span>' +
         '<i></i>' +
-        '<span>段落 <b data-lp-stat="paras">0</b></span>' +
+        '<span>段落 <b data-lp-stat="paras">—</b></span>' +
         '<i></i>' +
-        '<span>约 <b data-lp-stat="mins">1</b> 分钟</span>' +
+        '<span>约 <b data-lp-stat="mins">—</b> 分钟</span>' +
         '<i></i>' +
         '<button type="button" class="lp-theme-toggle" data-lp-act="theme" title="切换工具外观明暗">◐ <span data-lp-theme-label>' + (theme === 'dark' ? '暗色' : '浅色') + '</span></button>';
       bindQuick(stats);
@@ -1201,6 +1203,18 @@
       tplAPI().set(patch);
     }
 
+    // 统计以成品正文为准：轮询不依赖 CodeMirror 是否挂载，页面脚本一执行就开始，
+    // 成品 HTML 生成或变化后立刻刷新，避免首屏（尤其线上首次加载较慢时）长时间显示占位符。
+    function statSig() {
+      var st = window.LPDocStore || {};
+      return (st.markdown || '') + '\u0000' + (st.html || '');
+    }
+    var lastSig = '';
+    setInterval(function () {
+      var sig = statSig();
+      if (sig !== lastSig) { lastSig = sig; scheduleStats(); }
+    }, 250);
+
     if (/[?&]lpTplDrawer=1/.test(location.search)) setTimeout(openTemplates, 1600);
     if (/[?&]lpSettings=1/.test(location.search)) {
       setTimeout(function () {
@@ -1214,21 +1228,9 @@
 
     waitFor('.editor-pane section', function () {
       injectAll();
-      waitFor('.cm-content', function () {
-        updateStats();
-        // 统计以成品正文为准：Markdown 改动和异步重新排版（换模板、开关模块等）
-        // 都会让成品变化，两者任一变化就刷新；不监听 .cm-content 的 DOM 重绘，
-        // 否则视口虚拟化与语法高亮会让数字在没改内容时自己跳。
-        function statSig() {
-          var st = window.LPDocStore || {};
-          return (st.markdown || '') + '\u0000' + (st.html || '');
-        }
-        var lastSig = statSig();
-        setInterval(function () {
-          var sig = statSig();
-          if (sig !== lastSig) { lastSig = sig; scheduleStats(); }
-        }, 250);
-      });
+      // 编辑器挂载后再刷一次；不监听 .cm-content 的 DOM 重绘，
+      // 否则视口虚拟化与语法高亮会让数字在没改内容时自己跳。
+      waitFor('.cm-content', function () { updateStats(); });
       var appMo = new MutationObserver(function () { injectAll(); });
       var app = document.querySelector('#app');
       if (app) appMo.observe(app, { childList: true });
