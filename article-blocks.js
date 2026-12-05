@@ -603,10 +603,17 @@
     }
 
     // 2) [TOC] 占位符 → 目录条
+    // 主程序还有一套自己的「全文导航」渲染器：只要 <!--ARTICLE_MAP--> 残留就会生成，
+    // 且不受这里的目录样式设置控制。因此无论目录开关如何，都在这里把标记消费掉，
+    // 保证正文里只有一种目录形式——设置里选的样式。
     var tocDone = false;
-    if (hasMapSlot && chs.length && c.toc && c.tocStyle !== 'none') {
-      html = html.split('<!--ARTICLE_MAP-->').join(tocHTML(chs, c, S));
-      tocDone = true;
+    if (hasMapSlot) {
+      if (chs.length && c.toc && c.tocStyle !== 'none') {
+        html = html.split('<!--ARTICLE_MAP-->').join(tocHTML(chs, c, S));
+        tocDone = true;
+      } else {
+        html = html.split('<!--ARTICLE_MAP-->').join('');
+      }
     }
 
     // 3) :::highlight → 摘录框（可关；与手动 [LP_QUOTE] 可共存）
@@ -628,7 +635,8 @@
       return c.abstract && t ? abstractHTML(t, c, S) : '';
     });
     html = replaceMarker(html, 'LP_TOC', function () {
-      if (!c.toc || !chs.length) return '';
+      // 已有 [TOC] 生成过目录就不再重复，正文里只保留一个目录条。
+      if (tocDone || !c.toc || !chs.length) return '';
       tocDone = true;
       return tocHTML(chs, c, S);
     });
