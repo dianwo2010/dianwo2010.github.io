@@ -181,6 +181,50 @@ main { padding: 22px 32px 26px !important; gap: 20px !important; }
 }
 .lp-abs-clear:hover { color: var(--lp-accent); border-color: var(--lp-accent); background: var(--lp-accent-soft); }
 
+/* ---------- 编辑区顶部图片网址插入 ---------- */
+.lp-image-bar {
+  display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+  padding: 8px 12px;
+  background: var(--lp-card);
+  border-bottom: 1px solid var(--lp-line);
+}
+.lp-img-label {
+  flex: 0 0 auto;
+  font-family: var(--lp-serif);
+  font-size: 12px; font-weight: 700; letter-spacing: .5px;
+  color: var(--lp-accent);
+  white-space: nowrap;
+  padding-right: 9px;
+  border-right: 1px solid var(--lp-line);
+}
+.lp-image-bar input {
+  flex: 1 1 auto; min-width: 140px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--lp-line);
+  border-radius: 3px;
+  background: var(--lp-bg);
+  color: var(--lp-ink);
+  font-family: var(--lp-sans);
+  font-size: 12px;
+  outline: none;
+  transition: border-color .14s, background .14s;
+}
+.lp-image-bar input:focus { border-color: var(--lp-accent); background: var(--lp-card); }
+.lp-image-bar input::placeholder { color: var(--lp-muted); opacity: .8; }
+.lp-image-bar input.lp-img-alt { flex: 0 1 130px; min-width: 90px; }
+.lp-img-insert {
+  flex: 0 0 auto;
+  height: 32px; padding: 0 12px;
+  border: 1px solid var(--lp-accent);
+  border-radius: 3px;
+  background: var(--lp-accent); color: #fff;
+  font-size: 12px; cursor: pointer;
+  white-space: nowrap;
+  transition: background .14s, border-color .14s;
+}
+.lp-img-insert:hover { background: var(--lp-ink); border-color: var(--lp-ink); }
+
 /* ---------- 状态条 ---------- */
 .lp-statusbar {
   margin-top: auto;
@@ -325,6 +369,11 @@ main { padding: 22px 32px 26px !important; gap: 20px !important; }
   .lp-abs-label { font-size: 11px; padding-right: 7px; }
   .lp-abstract-bar input { height: 30px; font-size: 12px; }
   .lp-abs-clear { padding: 4px 5px; font-size: 10px; }
+  .lp-image-bar { padding: 7px 10px; gap: 7px; }
+  .lp-img-label { font-size: 11px; padding-right: 7px; }
+  .lp-image-bar input { height: 30px; font-size: 12px; min-width: 110px; }
+  .lp-image-bar input.lp-img-alt { flex-basis: 100px; min-width: 80px; }
+  .lp-img-insert { height: 30px; padding: 0 8px; font-size: 11px; }
 }
 
 /* ---------- 公众号正文模板抽屉 ---------- */
