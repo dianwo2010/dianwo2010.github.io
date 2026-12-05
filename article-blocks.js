@@ -638,9 +638,10 @@
       return quoteHTML((parts[0] || '').trim(), c, S);
     });
 
-    // 5) 自动补摘要框：没有 intro、没有手动标记时，在标题后插入摘要框。
-    // 目录条不再自动钉在标题下——它由正文里的 [TOC] / [LP_TOC] 标记决定位置，
-    // 用户可以在任意位置插入标记，标记上下都能继续写内容。
+    // 5) 自动补摘要框 + 目录条：
+    // 目录位置规则——正文里有 [TOC] / [LP_TOC] 标记时，目录只出现在标记处
+    // （用编辑栏「插入目录」按钮可放在光标处，标记上下都能继续写内容）；
+    // 没有任何标记时，仍在标题后自动补一份，保证开着「全文目录条」就一定能看到目录。
     var auto = '';
     if (c.abstract && c.abstractStyle !== 'none' && !hasManualAbstract && !introDone && !hasIntroBlock) {
       var t = c.abstractText || firstParagraph(md);
@@ -649,6 +650,7 @@
         auto += abstractHTML(t, c, S);
       }
     }
+    if (c.toc && c.tocStyle !== 'none' && !tocDone && chs.length >= 2) auto += tocHTML(chs, c, S);
     if (auto) html = insertAfterH1(html, auto);
 
     // 6) 顶部总览进度卡片（可选，默认关）
