@@ -648,6 +648,80 @@
   var settingsObserver = null;
   function docStore() { return window.LPDocStore; }
 
+  /* 配置方案：把当前整套排版设置存成具名方案，可一键恢复 / 导出 / 导入 */
+  var PRESET_KEY = 'leping.settingPresets.v1';
+  function loadPresets() {
+    try {
+      var a = JSON.parse(localStorage.getItem(PRESET_KEY) || '[]');
+      return Array.isArray(a) ? a : [];
+    } catch (e) { return []; }
+  }
+  function storePresets(arr) {
+    try { localStorage.setItem(PRESET_KEY, JSON.stringify(arr)); return true; }
+    catch (e) { toast('本地存储不可用，方案未保存'); return false; }
+  }
+  function newPresetId() {
+    return 'p' + Date.now() + Math.random().toString(36).slice(2, 6);
+  }
+  function snapshotPreset() {
+    var api = tplAPI(), bl = blocksAPI(), pg = progressAPI(), st = docStore();
+    var emoji = '';
+    try { emoji = localStorage.getItem('leping.authorEmoji.v1') || ''; } catch (e) {}
+    return {
+      tpl: api ? api.config() : null,
+      blocks: bl ? bl.config() : null,
+      progress: pg ? pg.config() : null,
+      doc: st ? {
+        codeTheme: st.codeTheme, author: st.author, avatar: st.avatar,
+        includeReadingTime: st.includeReadingTime, theme: st.theme,
+        fontWeight: st.fontWeight, headingStyle: st.headingStyle
+      } : null,
+      uiTheme: document.documentElement.getAttribute('data-lp-theme') || 'light',
+      emoji: emoji
+    };
+  }
+  function applyPresetData(d) {
+    if (!d || typeof d !== 'object') return false;
+    var api = tplAPI(), bl = blocksAPI(), pg = progressAPI(), st = docStore();
+    if (api && d.tpl) api.set(d.tpl);
+    if (bl && d.blocks) bl.set(d.blocks);
+    if (pg && d.progress) pg.set(d.progress);
+    if (st && d.doc) Object.keys(d.doc).forEach(function (k) { st[k] = d.doc[k]; });
+    if (d.uiTheme && typeof applyTheme === 'function') applyTheme(d.uiTheme);
+    if (typeof d.emoji === 'string') {
+      try { localStorage.setItem('leping.authorEmoji.v1', d.emoji); } catch (e) {}
+    }
+    document.dispatchEvent(new CustomEvent('leping-template-change'));
+    return true;
+  }
+  function renderPresets(panel) {
+    var box = panel.querySelector('#lp-preset-list');
+    if (!box) return;
+    var arr = loadPresets();
+    if (!arr.length) {
+      box.innerHTML = '<p class="lp-preset-empty">还没有保存的方案。调好下面的设置后，填个名字点「保存当前设置」。</p>';
+      return;
+    }
+    var api = tplAPI();
+    box.innerHTML = arr.map(function (p) {
+      var tplName = '';
+      try {
+        var t = api && api.list().filter(function (x) {
+          return x.id === (p.data && p.data.tpl && p.data.tpl.id);
+        })[0];
+        tplName = t ? t.name : '';
+      } catch (e) {}
+      return '<div class="lp-preset-item" data-preset-id="' + esc(p.id) + '">' +
+        '<div class="lp-preset-meta"><strong>' + esc(p.name) + '</strong><small>' +
+        esc(p.savedAt || '') + (tplName ? ' · ' + esc(tplName) : '') + '</small></div>' +
+        '<div class="lp-preset-acts">' +
+        '<button type="button" data-lp-preset-act="apply">应用</button>' +
+        '<button type="button" data-lp-preset-act="rename">重命名</button>' +
+        '<button type="button" class="is-danger" data-lp-preset-act="delete">删除</button>' +
+        '</div></div>';
+    }).join('');
+  }
+
   function seg(key, opts) {
     return '<div class="lp-set-seg">' + opts.map(function (o) {
       return '<button type="button" data-lp-seg="' + key + '" data-lp-value="' + esc(o.id) + '">' + esc(o.label) + '</button>';
@@ -759,6 +833,17 @@
       '<p class="lp-set-tip">微信正文不支持脚本，复制出去的是静态卡片；配色取自上面的「模块配色」。</p>' +
       '</section>' +
 
+      '<section class="lp-set-group"><h4>配置方案（保存 / 恢复当前设置）</h4>' +
+      '<p class="lp-set-tip">把当前这一整套设置保存为命名方案，以后一键恢复；也可导出 JSON 文件备份或导入别人的方案。</p>' +
+      '<label>方案名称</label><input id="lp-preset-name" type="text" placeholder="例如：企业朱红 · 正式发布版" maxlength="40" />' +
+      '<button type="button" class="lp-set-btn" data-lp-set-act="savePreset">保存当前设置</button>' +
+      '<div id="lp-preset-list" class="lp-preset-list"></div>' +
+      '<div class="lp-preset-row">' +
+      '<button type="button" class="lp-set-btn" data-lp-set-act="exportPreset">导出方案（JSON）</button>' +
+      '<button type="button" class="lp-set-btn" data-lp-set-act="importPreset">导入方案</button>' +
+      '</div><input id="lp-preset-file" type="file" accept="application/json,.json" hidden />' +
+      '</section>' +
+
       '<section class="lp-set-group"><h4>维护</h4>' +
       '<button type="button" class="lp-set-btn" data-lp-set-act="reset">恢复默认设置</button>' +
       '<button type="button" class="lp-set-btn is-danger" data-lp-set-act="clear">清空本地存储</button>' +
@@ -812,6 +897,7 @@
       var emNow = panel.querySelector('#lp-set-emoji-now');
       if (emNow && bl.currentEmoji) emNow.textContent = bl.currentEmoji();
     }
+    renderPresets(panel);
   }
 
   function bindSettings(panel) {
@@ -829,6 +915,34 @@
     };
     panel.addEventListener('change', function (e) {
       var t = e.target, id = t.id, st = docStore(), bl = blocksAPI(), pg = progressAPI();
+      if (id === 'lp-preset-file' && t.files && t.files[0]) {
+        var fr = new FileReader();
+        fr.onload = function () {
+          var incoming;
+          try {
+            var obj = JSON.parse(String(fr.result || ''));
+            incoming = Array.isArray(obj) ? obj : (obj && Array.isArray(obj.presets) ? obj.presets : null);
+          } catch (err) { incoming = null; }
+          if (!incoming || !incoming.length) { toast('文件格式不正确'); t.value = ''; return; }
+          var cur = loadPresets(), added = 0;
+          incoming.forEach(function (p) {
+            if (!p || !p.data || typeof p.data !== 'object') return;
+            cur.unshift({
+              id: newPresetId(),
+              name: String(p.name || '导入的方案').slice(0, 40),
+              savedAt: String(p.savedAt || new Date().toLocaleString('zh-CN', { hour12: false })),
+              data: p.data
+            });
+            added++;
+          });
+          if (cur.length > 30) cur.length = 30;
+          if (added && storePresets(cur)) { renderPresets(panel); toast('已导入 ' + added + ' 个方案'); }
+          else if (!added) toast('文件里没有有效方案');
+          t.value = '';
+        };
+        fr.readAsText(t.files[0]);
+        return;
+      }
       if (id === 'lp-set-template') api.set({ id: t.value });
       else if (id === 'lp-set-accent') api.set({ accent: t.value });
       else if (id === 'lp-set-code-theme' && st) st.codeTheme = t.value;
@@ -849,6 +963,32 @@
       refreshTemplateLabel();
     });
     panel.addEventListener('click', function (e) {
+      var pa = e.target.closest('[data-lp-preset-act]');
+      if (pa) {
+        var item = pa.closest('[data-preset-id]');
+        var pid = item && item.getAttribute('data-preset-id');
+        var act2 = pa.getAttribute('data-lp-preset-act');
+        var arr = loadPresets();
+        var idx = -1;
+        arr.forEach(function (p, i) { if (p.id === pid) idx = i; });
+        if (idx < 0) return;
+        if (act2 === 'apply') {
+          if (!confirm('应用方案「' + arr[idx].name + '」？\n\n当前所有排版设置会被这套方案替换，文章内容不会丢失。')) return;
+          if (applyPresetData(arr[idx].data)) {
+            syncSettings(panel); refreshTemplateLabel(); toast('已应用方案：' + arr[idx].name);
+          }
+        } else if (act2 === 'rename') {
+          var nn = prompt('新的方案名称：', arr[idx].name);
+          if (nn == null || !nn.trim()) return;
+          arr[idx].name = nn.trim().slice(0, 40);
+          if (storePresets(arr)) { renderPresets(panel); toast('已重命名'); }
+        } else if (act2 === 'delete') {
+          if (!confirm('删除方案「' + arr[idx].name + '」？')) return;
+          arr.splice(idx, 1);
+          if (storePresets(arr)) { renderPresets(panel); toast('已删除方案'); }
+        }
+        return;
+      }
       var s = e.target.closest('[data-lp-seg]');
       if (s) {
         var key = s.getAttribute('data-lp-seg'), v = s.getAttribute('data-lp-value');
@@ -861,6 +1001,45 @@
       if (!act) return;
       var a = act.getAttribute('data-lp-set-act'), st = docStore();
       if (a === 'openTemplates') { openTemplates(); return; }
+      if (a === 'savePreset') {
+        var nm = val('lp-preset-name').trim() || ('方案 ' + new Date().toLocaleString('zh-CN', { hour12: false }));
+        var arr2 = loadPresets();
+        arr2.unshift({
+          id: newPresetId(), name: nm.slice(0, 40),
+          savedAt: new Date().toLocaleString('zh-CN', { hour12: false }),
+          data: snapshotPreset()
+        });
+        if (arr2.length > 30) arr2.length = 30;
+        if (storePresets(arr2)) {
+          var ni = panel.querySelector('#lp-preset-name'); if (ni) ni.value = '';
+          renderPresets(panel); toast('已保存设置方案：' + nm);
+        }
+        return;
+      }
+      if (a === 'exportPreset') {
+        var all = loadPresets();
+        if (!all.length) { toast('还没有保存的方案'); return; }
+        var payload = JSON.stringify({
+          app: 'DW公众号排版助手', type: 'lp-setting-presets', version: 1,
+          exportedAt: new Date().toISOString(), presets: all
+        }, null, 2);
+        try {
+          var blob = new Blob([payload], { type: 'application/json' });
+          var url = URL.createObjectURL(blob);
+          var link = document.createElement('a');
+          link.href = url;
+          link.download = '排版设置方案-' + new Date().toISOString().slice(0, 10) + '.json';
+          document.body.appendChild(link); link.click(); link.remove();
+          setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+          toast('已导出 ' + all.length + ' 个方案');
+        } catch (err) { toast('导出失败'); }
+        return;
+      }
+      if (a === 'importPreset') {
+        var fi = panel.querySelector('#lp-preset-file');
+        if (fi) fi.click();
+        return;
+      }
       if (a === 'rerollEmoji') {
         var bl3 = blocksAPI();
         if (bl3 && bl3.emojiAvatar) {
@@ -904,7 +1083,8 @@
         if (!confirm('确定清空本地存储吗？\n\n这会删除当前文章、自定义片段和全部设置，不可撤销。')) return;
         ['dianwo.doc.v1', 'leping.articleTemplate.v3', 'leping.articleTemplate.v2',
          'leping.readingProgress.v1', 'leping.articleBlocks.v3', 'leping.articleBlocks.v2', 'leping.articleBlocks.v1',
-         'leping.snippets.v1', 'leping.theme.v1', 'leping.authorEmoji.v1'].forEach(function (k) {
+         'leping.snippets.v1', 'leping.theme.v1', 'leping.authorEmoji.v1',
+         'leping.settingPresets.v1'].forEach(function (k) {
           try { localStorage.removeItem(k); } catch (err) {}
         });
         location.reload();
