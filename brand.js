@@ -1450,6 +1450,69 @@
     syncAbstractField();
   }
 
+  /* ---------- 编辑区顶部「图片网址」快捷插入 ----------
+   * 粘贴图片直链，回车或点按钮即可在编辑器原光标处插入 Markdown 图片。
+   * 图片说明可选，留空时用「图片」。
+   */
+  function imageNeedsLeadingNewline() {
+    var cm = getCM();
+    if (!cm) return false;
+    var node = null, offset = 0;
+    if (savedRange && cm.contains(savedRange.startContainer)) {
+      node = savedRange.startContainer; offset = savedRange.startOffset;
+    } else {
+      var sel = window.getSelection();
+      if (sel && sel.rangeCount && cm.contains(sel.anchorNode)) {
+        node = sel.anchorNode; offset = sel.anchorOffset;
+      }
+    }
+    if (!node) return false;
+    var r = document.createRange();
+    r.selectNodeContents(cm);
+    try { r.setEnd(node, offset); } catch (e) { return false; }
+    var before = r.toString();
+    return before.length > 0 && before.charAt(before.length - 1) !== '\n';
+  }
+
+  function insertImageFromBar() {
+    var input = document.querySelector('#lp-image-url');
+    if (!input) return;
+    var url = input.value.trim();
+    if (!url) { toast('请先粘贴图片网址'); input.focus(); return; }
+    var altInput = document.querySelector('#lp-image-alt');
+    var alt = altInput ? altInput.value.trim() : '';
+    alt = (alt || '图片').replace(/\\/g, '\\\\').replace(/\]/g, '\\]');
+    // 地址里带空格或括号时用尖括号包裹，避免 Markdown 语法被截断
+    var target = /[\s()]/.test(url) ? '<' + url.replace(/>/g, '%3E') + '>' : url;
+    var lead = imageNeedsLeadingNewline() ? '\n' : '';
+    insertText(lead + '![' + alt + '](' + target + ')\n\n');
+    input.value = '';
+    toast('已插入图片');
+  }
+
+  function injectImageField() {
+    if (document.querySelector('.lp-image-bar')) return;
+    var abs = document.querySelector('.lp-abstract-bar');
+    if (!abs || !abs.parentElement) return;
+    var box = document.createElement('div');
+    box.className = 'lp-image-bar';
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', '图片网址');
+    box.innerHTML =
+      '<label class="lp-img-label" for="lp-image-url">图片网址</label>' +
+      '<input id="lp-image-url" type="text" ' +
+      'placeholder="粘贴图片地址，回车插入到光标处" ' +
+      'title="支持 mmbiz.qpic.cn 等图片直链" />' +
+      '<input id="lp-image-alt" class="lp-img-alt" type="text" maxlength="60" ' +
+      'placeholder="图片说明（可选）" title="图片说明，留空为「图片」" />' +
+      '<button type="button" class="lp-img-insert" title="在光标处插入图片" aria-label="在光标处插入图片">插入图片</button>';
+    box.querySelector('#lp-image-url').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); insertImageFromBar(); }
+    });
+    box.querySelector('.lp-img-insert').addEventListener('click', insertImageFromBar);
+    abs.insertAdjacentElement('afterend', box);
+  }
+
   function mergeOriginalTools(bar) {
     // 克隆原 Vue 工具栏的图标到统一工具条；隐藏原行，点击克隆按钮时触发原按钮，
     // 这样保留原有命令与 tooltip 逻辑，不让 Vue 的虚拟 DOM 节点错位。
@@ -1508,6 +1571,7 @@
     moveSettingsToPreview();
     injectQuickBar();
     injectAbstractField();
+    injectImageField();
     injectStatusBar();
     ensureSettingsPanel();
     refreshTemplateLabel();
@@ -1524,7 +1588,7 @@
   });
 
   document.addEventListener('mousedown', function (e) {
-    var btn = e.target.closest('[data-lp-snip], [data-lp-act], [data-lp-clone]');
+    var btn = e.target.closest('[data-lp-snip], [data-lp-act], [data-lp-clone], .lp-image-bar');
     if (!btn) return;
     var cm = getCM();
     var sel = window.getSelection();
