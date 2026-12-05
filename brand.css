@@ -436,6 +436,21 @@ main { padding: 22px 32px 26px !important; gap: 20px !important; }
   border-left: 2px solid var(--lp-line); background: var(--lp-bg);
   color: var(--lp-muted); font-size: 10px; line-height: 1.75;
 }
+/* 配置方案列表 */
+.lp-preset-list { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.lp-preset-empty { margin: 0; padding: 12px; border: 1px dashed var(--lp-line); border-radius: 3px; color: var(--lp-muted); font-size: 10px; line-height: 1.6; text-align: center; }
+.lp-preset-item { padding: 10px 11px; border: 1px solid var(--lp-line); border-radius: 3px; background: var(--lp-bg); }
+.lp-preset-meta strong { display: block; color: var(--lp-ink); font-family: var(--lp-sans); font-size: 12px; font-weight: 600; }
+.lp-preset-meta small { display: block; margin-top: 3px; color: var(--lp-muted); font-size: 10px; }
+.lp-preset-acts { display: flex; gap: 6px; margin-top: 9px; }
+.lp-preset-acts button {
+  flex: 1; padding: 5px 0; border: 1px solid var(--lp-line); border-radius: 3px;
+  background: var(--lp-card); color: var(--lp-ink); font-family: var(--lp-sans); font-size: 11px; cursor: pointer;
+}
+.lp-preset-acts button:hover { border-color: var(--lp-accent); color: var(--lp-accent); }
+.lp-preset-acts button.is-danger { color: var(--lp-accent); border-color: var(--lp-accent); }
+.lp-preset-row { display: flex; gap: 8px; margin-top: 10px; }
+.lp-preset-row .lp-set-btn { flex: 1; width: auto; margin-top: 0; padding: 8px 4px; font-size: 11px; }
 
 /* 统计栏跟随 Markdown 标题；设置按钮跟随预览工具栏 */
 .editor-pane section > div:first-child { gap: 12px; }
