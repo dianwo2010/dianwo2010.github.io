@@ -1484,17 +1484,11 @@
       'title="支持 mmbiz.qpic.cn 等图片直链" />' +
       '<input id="lp-image-alt" class="lp-img-alt" type="text" maxlength="60" ' +
       'placeholder="图片说明（可选）" title="图片说明，留空则不显示文字" />' +
-      '<button type="button" class="lp-img-insert" title="在光标处插入图片" aria-label="在光标处插入图片">插入图片</button>' +
-      '<span class="lp-quick-sep"></span>' +
-      '<button type="button" class="lp-toc-insert" title="在光标处插入目录标记，目录可放在正文任意位置" aria-label="在光标处插入目录">插入目录</button>';
+      '<button type="button" class="lp-img-insert" title="在光标处插入图片" aria-label="在光标处插入图片">插入图片</button>';
     box.querySelector('#lp-image-url').addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); insertImageFromBar(); }
     });
     box.querySelector('.lp-img-insert').addEventListener('click', insertImageFromBar);
-    box.querySelector('.lp-toc-insert').addEventListener('click', function () {
-      insertText('\n[LP_TOC]\n\n');
-      toast('已插入目录，可上下继续写内容');
-    });
     abs.insertAdjacentElement('afterend', box);
   }
 
