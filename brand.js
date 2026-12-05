@@ -798,7 +798,7 @@
       sw('lp-set-abs', '启用导语摘要框', ':::intro 或首段自动变成导语框') +
       '<label>导语框样式</label>' + sel('lp-set-abstract-style', O.abstractStyle) +
       sw('lp-set-deco', '导语框 ||| 角饰', '仅「虚线 + 角饰」样式下有效') +
-      '<label>摘要文字（留空自动提取）</label><input id="lp-set-abs-text" type="text" placeholder="留空 = 读取 :::intro 或首段" />' +
+      '<p class="lp-set-tip">摘要文字已移到左栏编辑区顶部的「自定义摘要」，写文章时可随时修改；填写后优先于正文里的 :::intro / [LP_ABSTRACT:...]，留空才自动读取正文开头。</p>' +
       '</section>' +
 
       '<section class="lp-set-group"><h4>目录条</h4>' +
@@ -893,7 +893,6 @@
       setVal('#lp-set-notice-type', bc.noticeType);
       setVal('#lp-set-notice-text', bc.noticeText || '');
       setVal('#lp-set-meta-text', bc.metaText || '');
-      setVal('#lp-set-abs-text', bc.abstractText || '');
       var emNow = panel.querySelector('#lp-set-emoji-now');
       if (emNow && bl.currentEmoji) emNow.textContent = bl.currentEmoji();
     }
@@ -950,7 +949,6 @@
       else if (id === 'lp-set-avatar' && st) st.avatar = t.value;
       else if (id === 'lp-set-reading-time' && st) st.includeReadingTime = t.checked;
       else if (id === 'lp-set-meta-text' && bl) bl.set({ metaText: t.value });
-      else if (id === 'lp-set-abs-text' && bl) bl.set({ abstractText: t.value });
       else if (id === 'lp-set-notice-text' && bl) bl.set({ noticeText: t.value });
       else if (id === 'lp-set-progress-style') {
         if (pg) pg.set({ style: t.value });
@@ -1138,6 +1136,9 @@
     var p = document.querySelector('.lp-settings-panel');
     if (p) syncSettings(p);
   });
+
+  // 摘要文字可能在设置方案里被恢复，也可能在这里直接输入；统一回填输入框。
+  document.addEventListener('leping-blocks-change', syncAbstractField);
 
   /* ---------- 注入界面 ---------- */
   function injectLogo() {
@@ -1408,6 +1409,47 @@
     bindQuick(bar);
   }
 
+  /* ---------- 编辑区顶部「自定义摘要」输入 ----------
+   * 摘要文字从设置面板移到这里，写文章时直接改，实时写入模块配置。
+   * 留空时 article-blocks 会自动读取正文里的 :::intro 或第一段。
+   */
+  function syncAbstractField() {
+    var input = document.querySelector('#lp-abstract-input');
+    if (!input) return;
+    var bl = blocksAPI();
+    var val = bl ? (bl.config().abstractText || '') : '';
+    if (input.value !== val) input.value = val;
+  }
+
+  function injectAbstractField() {
+    if (document.querySelector('.lp-abstract-bar')) return;
+    var bar = document.querySelector('.lp-quickbar');
+    if (!bar || !bar.parentElement) return;
+    var box = document.createElement('div');
+    box.className = 'lp-abstract-bar';
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', '自定义摘要');
+    box.innerHTML =
+      '<label class="lp-abs-label" for="lp-abstract-input">自定义摘要</label>' +
+      '<input id="lp-abstract-input" type="text" maxlength="400" ' +
+      'placeholder="留空 = 自动读取正文 :::intro 或第一段" ' +
+      'title="直接输入导语摘要；留空则自动提取正文开头" />' +
+      '<button type="button" class="lp-abs-clear" title="清空摘要，恢复自动提取" aria-label="清空摘要">清空</button>';
+    var input = box.querySelector('#lp-abstract-input');
+    input.addEventListener('input', function () {
+      var bl = blocksAPI();
+      if (bl) bl.set({ abstractText: input.value });
+    });
+    box.querySelector('.lp-abs-clear').addEventListener('click', function () {
+      var bl = blocksAPI();
+      if (bl) bl.set({ abstractText: '' });
+      input.value = '';
+      input.focus();
+    });
+    bar.insertAdjacentElement('afterend', box);
+    syncAbstractField();
+  }
+
   function mergeOriginalTools(bar) {
     // 克隆原 Vue 工具栏的图标到统一工具条；隐藏原行，点击克隆按钮时触发原按钮，
     // 这样保留原有命令与 tooltip 逻辑，不让 Vue 的虚拟 DOM 节点错位。
@@ -1465,6 +1507,7 @@
     injectMarkdownSyntax();
     moveSettingsToPreview();
     injectQuickBar();
+    injectAbstractField();
     injectStatusBar();
     ensureSettingsPanel();
     refreshTemplateLabel();
@@ -1473,6 +1516,7 @@
 
   document.addEventListener('leping-template-change', function () {
     refreshTemplateLabel();
+    syncAbstractField();
     var p = document.querySelector('.lp-settings-panel');
     if (p) syncSettings(p);
     var list = document.querySelector('#lp-tpl-list');
