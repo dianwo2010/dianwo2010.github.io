@@ -638,7 +638,9 @@
       return quoteHTML((parts[0] || '').trim(), c, S);
     });
 
-    // 5) 自动补：没有 intro、没有手动标记时，在标题后插入摘要框 + 目录条
+    // 5) 自动补摘要框：没有 intro、没有手动标记时，在标题后插入摘要框。
+    // 目录条不再自动钉在标题下——它由正文里的 [TOC] / [LP_TOC] 标记决定位置，
+    // 用户可以在任意位置插入标记，标记上下都能继续写内容。
     var auto = '';
     if (c.abstract && c.abstractStyle !== 'none' && !hasManualAbstract && !introDone && !hasIntroBlock) {
       var t = c.abstractText || firstParagraph(md);
@@ -647,7 +649,6 @@
         auto += abstractHTML(t, c, S);
       }
     }
-    if (c.toc && c.tocStyle !== 'none' && !tocDone && chs.length >= 2) auto += tocHTML(chs, c, S);
     if (auto) html = insertAfterH1(html, auto);
 
     // 6) 顶部总览进度卡片（可选，默认关）
