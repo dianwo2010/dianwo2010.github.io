@@ -1192,7 +1192,7 @@
     ['- 列表', '无序列表'],
     ['1. 列表', '有序列表'],
     ['[文字](链接)', '超链接'],
-    ['![说明](图片)', '插入图片'],
+    ['![说明](图片)', '插入图片（粘贴图片网址会自动生成）'],
     ['`行内代码`', '等宽代码'],
     ['``` 代码块 ```', '围栏代码块'],
     ['---', '分隔线'],
@@ -1469,6 +1469,107 @@
     toast('已插入图片');
   }
 
+  /* ---------- 编辑区粘贴自动转图片代码 ----------
+   * 在编辑区直接粘贴图片网址、带图片的富文本或截图时，自动生成 ![](url) 插入光标处。
+   * 截图没有网络图床，转 data URL 仅供本地预览，并提示发布前替换为图片网址。
+   */
+  function isImageURL(s) {
+    s = (s || '').trim();
+    if (/^data:image\//i.test(s)) return true;
+    if (!/^https?:\/\//i.test(s)) return false;
+    if (/\s/.test(s)) return false;
+    if (/\.(png|jpe?g|gif|webp|bmp|svg|avif|tiff?)(?:[?#]|$)/i.test(s)) return true;
+    if (/wx_fmt=|mmbiz\.qpic\.cn|mmqpic|qpic\.cn|\/image\/|\/img\/|pic\.|photo/i.test(s)) return true;
+    return false;
+  }
+
+  function imgSrcFromHTML(html) {
+    if (!html) return '';
+    var m = html.match(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/i);
+    return m ? m[1] : '';
+  }
+
+  function insertImageMarkdown(url) {
+    url = (url || '').trim();
+    if (!url) return;
+    var target = /[\s()]/.test(url) ? '<' + url.replace(/>/g, '%3E') + '>' : url;
+    // paste 事件分发期间 execCommand 不生效，放到下一个事件循环再插入
+    setTimeout(function () { insertText('![](' + target + ')'); }, 0);
+  }
+
+  function handlePasteImage(e) {
+    var cm = getCM();
+    if (!cm) return;
+    var dt = e.clipboardData;
+    if (!dt) return;
+    // 粘贴发生在光标处，先把当前 selection 记为插入点
+    var sel = window.getSelection();
+    if (sel && sel.rangeCount && cm.contains(sel.anchorNode)) {
+      savedRange = sel.getRangeAt(0).cloneRange();
+    }
+
+    // 1) 截图 / 图片文件：本地无图床，转 data URL 仅供预览
+    var file = null;
+    if (dt.files && dt.files.length) {
+      for (var i = 0; i < dt.files.length; i++) {
+        if (/^image\//.test(dt.files[i].type)) { file = dt.files[i]; break; }
+      }
+    }
+    if (!file && dt.items && dt.items.length) {
+      for (var j = 0; j < dt.items.length; j++) {
+        if (dt.items[j].kind === 'file' && /^image\//.test(dt.items[j].type)) {
+          file = dt.items[j].getAsFile();
+          break;
+        }
+      }
+    }
+    if (file) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (file.size > 2 * 1024 * 1024) {
+        toast('图片超过 2MB，请先上传图床再粘贴图片网址');
+        return;
+      }
+      var reader = new FileReader();
+      reader.onload = function () {
+        insertImageMarkdown(String(reader.result || ''));
+        toast('已插入本地图片，发布公众号前请换成图片网址');
+      };
+      reader.readAsDataURL(file);
+      return;
+    }
+
+    // 2) 从网页 / 公众号复制的带图富文本：提取 img src
+    var src = imgSrcFromHTML(dt.getData('text/html') || '');
+    if (src && isImageURL(src)) {
+      e.preventDefault();
+      e.stopPropagation();
+      insertImageMarkdown(src);
+      toast('已自动插入图片');
+      return;
+    }
+
+    // 3) 纯文本图片网址
+    var text = (dt.getData('text/plain') || '').trim();
+    if (isImageURL(text)) {
+      e.preventDefault();
+      e.stopPropagation();
+      insertImageMarkdown(text);
+      toast('已自动插入图片');
+    }
+  }
+
+  function bindPasteImage() {
+    if (document.__lpPasteBound) return;
+    document.__lpPasteBound = true;
+    // 绑在 document 上做委托：CodeMirror 会重建 .cm-content 节点，直接绑会被丢掉
+    document.addEventListener('paste', function (e) {
+      var target = e.target && e.target.closest ? e.target.closest('.cm-content') : null;
+      if (!target) return;
+      handlePasteImage(e);
+    }, true);
+  }
+
   function injectImageField() {
     if (document.querySelector('.lp-image-bar')) return;
     var abs = document.querySelector('.lp-abstract-bar');
@@ -1625,7 +1726,7 @@
       injectAll();
       // 编辑器挂载后再刷一次；不监听 .cm-content 的 DOM 重绘，
       // 否则视口虚拟化与语法高亮会让数字在没改内容时自己跳。
-      waitFor('.cm-content', function () { updateStats(); });
+      waitFor('.cm-content', function () { updateStats(); bindPasteImage(); });
       var appMo = new MutationObserver(function () { injectAll(); });
       var app = document.querySelector('#app');
       if (app) appMo.observe(app, { childList: true });
