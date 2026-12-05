@@ -1452,28 +1452,8 @@
 
   /* ---------- 编辑区顶部「图片网址」快捷插入 ----------
    * 粘贴图片直链，回车或点按钮即可在编辑器原光标处插入 Markdown 图片。
-   * 图片说明可选，留空时用「图片」。
+   * 图片说明可选：留空则 alt 为空，不写「图片」，也不插入任何换行或空行。
    */
-  function imageNeedsLeadingNewline() {
-    var cm = getCM();
-    if (!cm) return false;
-    var node = null, offset = 0;
-    if (savedRange && cm.contains(savedRange.startContainer)) {
-      node = savedRange.startContainer; offset = savedRange.startOffset;
-    } else {
-      var sel = window.getSelection();
-      if (sel && sel.rangeCount && cm.contains(sel.anchorNode)) {
-        node = sel.anchorNode; offset = sel.anchorOffset;
-      }
-    }
-    if (!node) return false;
-    var r = document.createRange();
-    r.selectNodeContents(cm);
-    try { r.setEnd(node, offset); } catch (e) { return false; }
-    var before = r.toString();
-    return before.length > 0 && before.charAt(before.length - 1) !== '\n';
-  }
-
   function insertImageFromBar() {
     var input = document.querySelector('#lp-image-url');
     if (!input) return;
@@ -1481,11 +1461,10 @@
     if (!url) { toast('请先粘贴图片网址'); input.focus(); return; }
     var altInput = document.querySelector('#lp-image-alt');
     var alt = altInput ? altInput.value.trim() : '';
-    alt = (alt || '图片').replace(/\\/g, '\\\\').replace(/\]/g, '\\]');
+    alt = alt.replace(/\\/g, '\\\\').replace(/\]/g, '\\]');
     // 地址里带空格或括号时用尖括号包裹，避免 Markdown 语法被截断
     var target = /[\s()]/.test(url) ? '<' + url.replace(/>/g, '%3E') + '>' : url;
-    var lead = imageNeedsLeadingNewline() ? '\n' : '';
-    insertText(lead + '![' + alt + '](' + target + ')\n\n');
+    insertText('![' + alt + '](' + target + ')');
     input.value = '';
     toast('已插入图片');
   }
@@ -1504,7 +1483,7 @@
       'placeholder="粘贴图片地址，回车插入到光标处" ' +
       'title="支持 mmbiz.qpic.cn 等图片直链" />' +
       '<input id="lp-image-alt" class="lp-img-alt" type="text" maxlength="60" ' +
-      'placeholder="图片说明（可选）" title="图片说明，留空为「图片」" />' +
+      'placeholder="图片说明（可选）" title="图片说明，留空则不显示文字" />' +
       '<button type="button" class="lp-img-insert" title="在光标处插入图片" aria-label="在光标处插入图片">插入图片</button>';
     box.querySelector('#lp-image-url').addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); insertImageFromBar(); }
