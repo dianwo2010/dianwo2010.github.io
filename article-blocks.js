@@ -728,7 +728,7 @@
     return next;
   }
 
-  /** 文末作者栏：左正圆 Emoji 头像 + 右侧文字，文字颜色跟随正文模板 */
+  /** 文末作者栏：正圆头像在上、介绍文字在下，均水平居中，颜色跟随正文模板 */
   function authorBar(opts) {
     opts = opts || {};
     var p = palette();
@@ -764,18 +764,18 @@
         pickEmoji(false) + '</section>';
     }
     var label = '<span style="display: block; color: ' + accent + '; font-family: ' + font +
-      '; font-size: 14px; font-weight: 400; line-height: 1.8; letter-spacing: 0.02em; text-align: left;">' +
+      '; font-size: 14px; font-weight: 400; line-height: 1.8; letter-spacing: 0.02em; text-align: center;">' +
       lines.map(function (line) {
-        return '<span style="display: block;">' + (line.trim() ? esc(line) : '&nbsp;') + '</span>';
+        return '<span style="display: block; text-align: center;">' + (line.trim() ? esc(line) : '&nbsp;') + '</span>';
       }).join('') + '</span>';
     var nc = config();
     var hasNotice = nc.notice && String(nc.noticeText || '').trim();
-    // 头像 + 文字同样改写成 table 两列，避免 inline-block + calc 在公众号里失效。
+    // 头像一行、文字一行，均水平居中；不用表格/百分比，避免公众号宽屏均分与换行错位。
     return noticeBar() + '<section class="lp-author-bar" style="margin: ' + (hasNotice ? '0' : '2.4em') + ' 8px 0.8em; ' +
       'padding: 18px 0; border-top: 1px solid ' + p.border + '; ' +
-      'border-bottom: 1px solid ' + p.border + '; font-size: 0; line-height: 1.5; box-sizing: border-box;">' +
-      '<span style="display: inline-block; width: 72px; vertical-align: middle; font-size: 0;">' + avatar + '</span>' +
-      '<span style="display: inline-block; width: 80%; vertical-align: middle; font-size: 0; padding-left: 16px; box-sizing: border-box;">' + label + '</span></section>';
+      'border-bottom: 1px solid ' + p.border + '; font-size: 0; line-height: 1.5; box-sizing: border-box; text-align: center;">' +
+      '<span style="display: block; width: 100%; text-align: center; font-size: 0; margin: 0 auto 12px;">' + avatar + '</span>' +
+      '<span style="display: block; width: 100%; text-align: center; font-size: 0;">' + label + '</span></section>';
   }
 
   /** 供 article-templates.js 的 css() 追加，进入复制 HTML */
