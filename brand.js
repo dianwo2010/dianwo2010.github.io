@@ -13,7 +13,7 @@
 
   var DEFAULT_SNIPPETS = [
     { id: 'd1', cat: '常用结构', name: '开头摘要', text: L(':::intro', '一句话说清楚这篇文章要解决什么问题。', ':::', '') },
-    { id: 'd2', cat: '常用结构', name: '全文导航', text: L('[TOC]', '') },
+    { id: 'd2', cat: '常用结构', name: '目录条', text: L('', '[LP_TOC]', '') },
     { id: 'd3', cat: '常用结构', name: '章节标题', text: L('## 01 小标题', '') },
     { id: 'd4', cat: '常用结构', name: '任务清单', text: L('- [x] 已完成的事项', '- [ ] 待办的事项', '') },
     { id: 'd5', cat: '常用结构', name: '分隔线', text: L('', '---', '') },
@@ -802,8 +802,8 @@
       '</section>' +
 
       '<section class="lp-set-group"><h4>目录条</h4>' +
-      '<p class="lp-set-tip">把 [TOC] 换成带 01 / 02 编号的章节目录，可单独选择样式。</p>' +
-      sw('lp-set-toc', '全文目录条', '把 [TOC] 换成带 01 / 02 编号的章节目录') +
+      '<p class="lp-set-tip">在正文任意位置插入目录标记，即可生成带 01 / 02 编号的章节目录，可单独选择样式。</p>' +
+      sw('lp-set-toc', '全文目录条', '在正文插入目录标记即可生成章节目录') +
       '<label>目录条样式</label>' + sel('lp-set-toc-style', O.tocStyle) +
       '<button type="button" class="lp-set-link" data-lp-set-act="insertCombo">插入「副标题 + 导语框 + 目录条」组合 →</button>' +
       '</section>' +
@@ -1357,7 +1357,7 @@
       else if (act === 'templates') openTemplates();
       else if (act === 'tools') openTools();
       else if (act === 'theme') toggleTheme();
-      else if (act === 'toc') insertText(L('[TOC]', ''));
+      else if (act === 'toc') insertText(L('', '[LP_TOC]', ''));
       else if (act === 'hr') insertText(L('', '---', ''));
       else if (act === 'clear') {
         if (confirm('确定清空当前文章吗？此操作不可撤销。')) { replaceAll(''); toast('已清空'); }
