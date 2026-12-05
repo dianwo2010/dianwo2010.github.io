@@ -592,7 +592,8 @@
     // 1) :::intro → 摘要框
     var introDone = false;
     if (c.abstract && c.abstractStyle !== 'none' && !hasManualAbstract && hasIntroBlock) {
-      var it = introText(md) || c.abstractText || firstParagraph(md);
+      // 左栏「自定义摘要」优先；留空才回退到正文里的 :::intro 或首段。
+      var it = c.abstractText || introText(md) || firstParagraph(md);
       var re = /<section[^>]*class="[^"]*\bcontainer-intro\b[^"]*"[^>]*>[\s\S]*?<\/section>/i;
       if (it && re.test(html)) {
         var meta = (c.meta && !hasManualMeta && c.metaText) ? metaHTML(c.metaText, S) : '';
@@ -622,7 +623,8 @@
       return c.meta && a.trim() ? metaHTML(a.trim(), S) : '';
     });
     html = replaceMarker(html, 'LP_ABSTRACT', function (a) {
-      var t = a.trim() || c.abstractText || firstParagraph(md);
+      // 自定义摘要优先；占位符里的文字作为未填写时的回退。
+      var t = c.abstractText || a.trim() || firstParagraph(md);
       return c.abstract && t ? abstractHTML(t, c, S) : '';
     });
     html = replaceMarker(html, 'LP_TOC', function () {
